@@ -246,6 +246,7 @@ function panelMais(root) {
    ['Editar um ponto', 'Na ficha, toque em Editar para mudar nome, valores, dicas e cuidados. Com a edição aberta, arraste o marcador escuro no mapa para corrigir a posição.'],
    ['Hospedagem', 'Escolha a região, busque o hotel ou o endereço e toque em Definir como hospedagem. A partir daí cada ponto mostra o trajeto a pé e de carro.'],
    ['Rota do dia', 'Escolha a região e o dia. Tirar remove o ponto só daquele dia, a seta muda a ordem e o campo Adicionar ponto ao dia inclui outro ponto da região.'],
+   ['Idioma do mapa', 'O botão de camadas, no canto inferior direito do mapa, troca entre nomes em inglês e nomes no idioma local. A escolha fica salva neste aparelho.'],
    ['Compartilhar', 'As alterações ficam salvas só neste aparelho. Para outra pessoa ver o mesmo roteiro, use Copiar meus dados, logo abaixo, e mande o texto para ela carregar.']
   ].forEach(function (x) { var w = el('div'); w.appendChild(el('p', 'label', x[0])); w.appendChild(el('p', '', x[1])); ch.appendChild(w); });
   root.appendChild(ch);
@@ -260,7 +261,7 @@ function panelMais(root) {
   var c2 = el('div', 'card'); c2.appendChild(el('h2', '', 'Antes de viajar')); (S.alerts || []).concat(S.docs || []).forEach(function (a) { c2.appendChild(el('p', '', a.x)); }); root.appendChild(c2);
   var c3 = el('div', 'card'); c3.appendChild(el('h2', '', 'Voos internos a comprar')); (S.flights || []).forEach(function (f) { var lab = el('label', 'row'); var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!f.done; cb.addEventListener('change', function () { f.done = cb.checked; save(); }); lab.appendChild(cb); lab.appendChild(el('span', '', f.date + ' · ' + f.route + ' · ' + f.time + ' · ' + f.price)); c3.appendChild(lab); }); root.appendChild(c3);
   var c4 = el('div', 'card'); c4.appendChild(el('h2', '', 'Checklist')); (S.checklist || []).forEach(function (k) { var lab = el('label', 'row'); var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!k.done; cb.addEventListener('change', function () { k.done = cb.checked; save(); }); lab.appendChild(cb); lab.appendChild(el('span', '', k.x)); c4.appendChild(lab); }); root.appendChild(c4);
-  root.appendChild(el('p', 'muted', 'Mapa e dados: © colaboradores do OpenStreetMap. Busca: Photon (Komoot). Rotas: OSRM, servidor da FOSSGIS.'));
+  root.appendChild(el('p', 'muted', 'Mapa e dados: © colaboradores do OpenStreetMap, CARTO e Esri. Busca: Photon (Komoot). Rotas: OSRM, servidor da FOSSGIS.'));
 }
 
 function render(fit) {
@@ -300,7 +301,16 @@ function start(base) {
   BASE = base; var stored = null; try { stored = JSON.parse(localStorage.getItem(KEY)); } catch (e) { stored = null; }
   S = stored && stored.stops && stored.places ? stored : JSON.parse(JSON.stringify(base)); if (!S.stays) S.stays = {};
   map = L.map('map', { zoomControl: true }).setView([15, 103], 5);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+  var osmAttr = '&copy; colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+  var bases = {
+    'Nomes em inglês': L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 20, subdomains: 'abcd', attribution: osmAttr + ' &copy; <a href="https://carto.com/attributions">CARTO</a>' }),
+    'Inglês, estilo Esri': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles &copy; Esri' }),
+    'Nomes locais (OpenStreetMap)': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: osmAttr })
+  };
+  var pickBase = 'Nomes em inglês'; try { var sb = localStorage.getItem(KEY + '-mapa'); if (sb && bases[sb]) pickBase = sb; } catch (e) {}
+  bases[pickBase].addTo(map);
+  L.control.layers(bases, null, { position: 'bottomright', collapsed: true }).addTo(map);
+  map.on('baselayerchange', function (ev) { try { localStorage.setItem(KEY + '-mapa', ev.name); } catch (e) {} });
   lines = L.layerGroup().addTo(map); pins = L.layerGroup().addTo(map);
   document.getElementById('sform').addEventListener('submit', doSearch);
   render(true);
