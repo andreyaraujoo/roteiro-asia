@@ -95,28 +95,41 @@ function toast(t) { var x = document.getElementById('toast'); x.textContent = t;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Não foi possível salvar neste aparelho.'); } pushGroup(); }
 
 /* Grupo: o roteiro inteiro fica num único registro do Firebase, em /roteiros/<código>. Quem tem o link com o código lê e grava. */
-var fbRef = null, group = '', clientId = Math.random().toString(36).slice(2), lastT = 0, pendingRemote = null, groupState = 'off';
+var fbRef = null, group = '', clientId = Math.random().toString(36).slice(2), lastT = 0, pendingRemote = null, groupState = 'off', lastWho = '', lastSnap = 0, logRows = null;
+function myName() { var n = ''; try { n = localStorage.getItem(KEY + '-nome') || ''; } catch (e) {} return n; }
+function askName() { var n = myName(); if (n) return n; n = (window.prompt('Qual é o seu nome? Ele aparece para o grupo nas alterações que você fizer.') || '').trim().slice(0, 30); if (n) { try { localStorage.setItem(KEY + '-nome', n); } catch (e) {} } return n || 'Sem nome'; }
+function fdate(t) { var d = new Date(t), p = function (x) { return String(x).padStart(2, '0'); }; return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' às ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+function snapshot(js, t, who) { var k = fbRef.child('log').push().key, up = {}; up['log/' + k] = { t: t, who: who }; up['hist/' + k] = js; return fbRef.update(up).then(function () { return fbRef.child('log').once('value'); }).then(function (s) { var ks = Object.keys(s.val() || {}).sort(), del = {}; if (ks.length > 30) { ks.slice(0, ks.length - 30).forEach(function (x) { del['log/' + x] = null; del['hist/' + x] = null; }); return fbRef.update(del); } }).catch(function () {}); }
 function groupCode() { var m = location.hash.match(/^#g-([A-Za-z0-9]{12,40})$/); if (m) return m[1]; try { return localStorage.getItem(KEY + '-grupo') || ''; } catch (e) { return ''; } }
 function newCode() { var a = new Uint8Array(16), s = ''; crypto.getRandomValues(a); a.forEach(function (b) { s += 'abcdefghijkmnpqrstuvwxyz23456789'.charAt(b % 32); }); return s; }
-function pushGroup() { if (!fbRef) return; lastT = Date.now(); fbRef.set({ json: JSON.stringify(S), t: lastT, by: clientId }).catch(function () { toast('Não foi possível enviar a alteração ao grupo. Ela ficou salva neste aparelho.'); }); }
-function applyRemote(v) { try { var o = JSON.parse(v.json); if (!o.stops || !o.places) return; S = o; if (!S.stays) S.stays = {}; lastT = v.t; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} routeInfo = null; if (sel && !byId(sel)) sel = null; render(false); } catch (e) {} }
+function pushGroup() {
+  if (!fbRef) return; var who = askName(), js = JSON.stringify(S); lastT = Date.now(); lastWho = who;
+  fbRef.update({ json: js, t: lastT, by: clientId, who: who }).catch(function () { toast('Não foi possível enviar a alteração ao grupo. Ela ficou salva neste aparelho.'); });
+  if (lastT - lastSnap > 180000) { lastSnap = lastT; snapshot(js, lastT, who); logRows = null; }
+}
+function applyRemote(v) { try { var o = JSON.parse(v.json); if (!o.stops || !o.places) return; S = o; if (!S.stays) S.stays = {}; lastT = v.t; lastWho = v.who || ''; logRows = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} routeInfo = null; if (sel && !byId(sel)) sel = null; render(false); } catch (e) {} }
 function joinGroup(code, seed) {
   if (!window.FB || !code) return;
-  if (fbRef) fbRef.off();
-  group = code; try { localStorage.setItem(KEY + '-grupo', code); } catch (e) {} if (location.hash !== '#g-' + code) history.replaceState(null, '', '#g-' + code);
+  if (fbRef) fbRef.child('t').off();
+  group = code; logRows = null; try { localStorage.setItem(KEY + '-grupo', code); } catch (e) {} if (location.hash !== '#g-' + code) history.replaceState(null, '', '#g-' + code);
   fbRef = window.FB.ref('roteiros/' + code); groupState = 'on';
-  var first = true;
-  fbRef.on('value', function (snap) {
-    var v = snap.val();
-    if (first) { first = false; if (!v) { if (seed) pushGroup(); else { toast('Este link de grupo ainda não tem roteiro. Envie o seu a partir da aba Ajuda.'); } return; } }
-    if (!v || !v.json || v.by === clientId && v.t === lastT) return;
-    var ae = document.activeElement, typing = ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && ae.id !== 'q'));
-    if (typing) { pendingRemote = v; return; }
-    applyRemote(v);
+  var first = true, ref = fbRef;
+  ref.child('t').on('value', function (snap) {
+    var t = snap.val();
+    if (first) { first = false; if (t == null) { if (seed) pushGroup(); else toast('Este link de grupo ainda não tem roteiro. Envie o seu a partir da aba Ajuda.'); return; }
+      ref.child('log').limitToLast(1).once('value').then(function (s) { if (!s.exists()) ref.child('json').once('value').then(function (j) { if (j.val() && fbRef === ref) snapshot(j.val(), t, 'Versão inicial'); }); }).catch(function () {}); }
+    if (t == null || t === lastT) return;
+    ref.once('value').then(function (all) {
+      if (fbRef !== ref) return; var v = { json: all.child('json').val(), t: all.child('t').val(), who: all.child('who').val() };
+      if (!v.json || v.t === lastT) return;
+      var ae = document.activeElement, typing = ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && ae.id !== 'q'));
+      if (typing) { pendingRemote = v; return; }
+      applyRemote(v);
+    });
   }, function () { groupState = 'erro'; toast('Não foi possível conectar ao grupo.'); });
 }
 document.addEventListener('focusout', function () { setTimeout(function () { if (pendingRemote) { var ae = document.activeElement; if (!(ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT'))) { var v = pendingRemote; pendingRemote = null; if (v.t > lastT) applyRemote(v); } } }, 300); });
-function leaveGroup() { if (fbRef) fbRef.off(); fbRef = null; group = ''; groupState = 'off'; try { localStorage.removeItem(KEY + '-grupo'); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
+function leaveGroup() { if (fbRef) fbRef.child('t').off(); fbRef = null; group = ''; groupState = 'off'; try { localStorage.removeItem(KEY + '-grupo'); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
 /* Roteiro criado por IA: o site gera o pedido, a pessoa cola a resposta e o site confere antes de usar. */
 function aiPrompt(dest, when, who, pace, flights) {
   return 'Monte um roteiro de viagem e responda SOMENTE com um JSON válido, sem texto antes ou depois e sem bloco de código.\n\n' +
@@ -187,6 +200,17 @@ function groupCard(root) {
     r.appendChild(btn('Sair do grupo neste aparelho', 'small', function () { leaveGroup(); render(false); toast('Você saiu do grupo. Suas alterações voltam a ficar só neste aparelho.'); }));
     c.appendChild(r);
     c.appendChild(el('p', 'muted', 'Quem tiver este link pode ver e alterar o roteiro. Se duas pessoas alterarem ao mesmo tempo, vale a última alteração enviada.'));
+    var nw = el('div', 'row'); nw.appendChild(el('span', 'label', 'Seu nome')); var ni = el('input'); ni.type = 'text'; ni.id = 'meunome'; ni.maxLength = 30; ni.value = myName(); ni.style.flex = '1'; ni.style.width = 'auto'; ni.setAttribute('aria-label', 'Seu nome'); ni.addEventListener('change', function () { var v = ni.value.trim(); if (v) { try { localStorage.setItem(KEY + '-nome', v); } catch (e) {} toast('Nome salvo.'); } }); nw.appendChild(ni); c.appendChild(nw);
+    if (lastT) c.appendChild(el('p', '', 'Última alteração: ' + (lastWho || 'sem nome') + ', em ' + fdate(lastT) + '.'));
+    c.appendChild(el('h3', '', 'Versões guardadas'));
+    c.appendChild(el('p', 'muted', 'O site guarda as últimas 30 versões do roteiro do grupo, com quem alterou. Dá para voltar a qualquer uma.'));
+    if (!logRows) { c.appendChild(btn('Ver versões guardadas', 'small', function () { fbRef.child('log').limitToLast(30).once('value').then(function (s) { var v = s.val() || {}; logRows = Object.keys(v).sort().reverse().map(function (k) { return { k: k, t: v[k].t, who: v[k].who }; }); render(false); }).catch(function () { toast('Não foi possível carregar as versões.'); }); })); }
+    else if (!logRows.length) c.appendChild(el('p', 'muted', 'Nenhuma versão guardada ainda.'));
+    else logRows.forEach(function (x) {
+      var rw = el('div', 'row'); rw.appendChild(el('span', '', fdate(x.t) + ' · ' + (x.who || 'sem nome')));
+      rw.appendChild(btn('Voltar a esta', 'small', function () { if (!sure('Voltar o roteiro do grupo para a versão de ' + fdate(x.t) + ' (' + (x.who || 'sem nome') + ')? A versão atual continua guardada na lista.')) return; fbRef.child('hist/' + x.k).once('value').then(function (s) { var o = JSON.parse(s.val()); if (!o.stops || !o.places) throw 0; lastSnap = 0; S = o; if (!S.stays) S.stays = {}; sel = null; dayKey = ''; routeInfo = null; save(); render(true); toast('Versão restaurada.'); }).catch(function () { toast('Não foi possível restaurar esta versão.'); }); }));
+      c.appendChild(rw);
+    });
   } else {
     c.appendChild(el('p', '', 'Crie um link para o grupo. O roteiro que está neste aparelho vira o roteiro de todos, e cada alteração passa a aparecer para quem abrir o link.'));
     c.appendChild(btn('Criar link do grupo', 'primary', function () { joinGroup(newCode(), true); render(false); toast('Grupo criado. Copie o link e mande para quem vai viajar.'); }));
