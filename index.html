@@ -79,6 +79,8 @@ ol.legs li{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:
 <main id="panel"></main>
 <div id="toast" role="status"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
 var KEY = 'roteiro-asia-v1';
 var HINT = { 'bangkok': 'Bangkok', 'chiang-mai': 'Tailândia', 'hanoi': 'Vietnã', 'hoi-an': 'Vietnã', 'krabi': 'Krabi, Tailândia' };
@@ -90,7 +92,48 @@ function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.cl
 function btn(label, cls, fn) { var b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', fn); return b; }
 function link(label, href, cls) { var a = el('a', cls || 'btn', label); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; }
 function toast(t) { var x = document.getElementById('toast'); x.textContent = t; x.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { x.style.display = 'none'; }, 4000); }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Não foi possível salvar neste aparelho.'); } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Não foi possível salvar neste aparelho.'); } pushGroup(); }
+
+/* Grupo: o roteiro inteiro fica num único registro do Firebase, em /roteiros/<código>. Quem tem o link com o código lê e grava. */
+var fbRef = null, group = '', clientId = Math.random().toString(36).slice(2), lastT = 0, pendingRemote = null, groupState = 'off';
+function groupCode() { var m = location.hash.match(/^#g-([A-Za-z0-9]{12,40})$/); if (m) return m[1]; try { return localStorage.getItem(KEY + '-grupo') || ''; } catch (e) { return ''; } }
+function newCode() { var a = new Uint8Array(16), s = ''; crypto.getRandomValues(a); a.forEach(function (b) { s += 'abcdefghijkmnpqrstuvwxyz23456789'.charAt(b % 32); }); return s; }
+function pushGroup() { if (!fbRef) return; lastT = Date.now(); fbRef.set({ json: JSON.stringify(S), t: lastT, by: clientId }).catch(function () { toast('Não foi possível enviar a alteração ao grupo. Ela ficou salva neste aparelho.'); }); }
+function applyRemote(v) { try { var o = JSON.parse(v.json); if (!o.stops || !o.places) return; S = o; if (!S.stays) S.stays = {}; lastT = v.t; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} routeInfo = null; if (sel && !byId(sel)) sel = null; render(false); } catch (e) {} }
+function joinGroup(code, seed) {
+  if (!window.FB || !code) return;
+  if (fbRef) fbRef.off();
+  group = code; try { localStorage.setItem(KEY + '-grupo', code); } catch (e) {} if (location.hash !== '#g-' + code) history.replaceState(null, '', '#g-' + code);
+  fbRef = window.FB.ref('roteiros/' + code); groupState = 'on';
+  var first = true;
+  fbRef.on('value', function (snap) {
+    var v = snap.val();
+    if (first) { first = false; if (!v) { if (seed) pushGroup(); else { toast('Este link de grupo ainda não tem roteiro. Envie o seu a partir da aba Ajuda.'); } return; } }
+    if (!v || !v.json || v.by === clientId && v.t === lastT) return;
+    var ae = document.activeElement, typing = ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && ae.id !== 'q'));
+    if (typing) { pendingRemote = v; return; }
+    applyRemote(v);
+  }, function () { groupState = 'erro'; toast('Não foi possível conectar ao grupo.'); });
+}
+document.addEventListener('focusout', function () { setTimeout(function () { if (pendingRemote) { var ae = document.activeElement; if (!(ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT'))) { var v = pendingRemote; pendingRemote = null; if (v.t > lastT) applyRemote(v); } } }, 300); });
+function leaveGroup() { if (fbRef) fbRef.off(); fbRef = null; group = ''; groupState = 'off'; try { localStorage.removeItem(KEY + '-grupo'); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
+function groupCard(root) {
+  var c = el('div', 'card'); c.appendChild(el('h2', '', 'Roteiro do grupo'));
+  if (!window.FB) { c.appendChild(el('p', 'muted', 'A edição em grupo ainda não foi ligada neste site. Por enquanto, use copiar e colar os dados, mais abaixo.')); root.appendChild(c); return; }
+  if (group) {
+    c.appendChild(el('p', '', 'Você está no roteiro do grupo. Tudo que alterar aqui aparece para quem abrir o mesmo link, e o que os outros alterarem aparece para você.'));
+    var url = location.origin + location.pathname + '#g-' + group, inp = el('input'); inp.type = 'text'; inp.readOnly = true; inp.value = url; inp.id = 'glink'; inp.setAttribute('aria-label', 'Link do grupo'); c.appendChild(inp);
+    var r = el('div', 'row');
+    r.appendChild(btn('Copiar link do grupo', 'small primary', function () { inp.select(); if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { toast('Link copiado. Mande só para quem vai viajar.'); }, function () { toast('Selecione o link e copie.'); }); }));
+    r.appendChild(btn('Sair do grupo neste aparelho', 'small', function () { leaveGroup(); render(false); toast('Você saiu do grupo. Suas alterações voltam a ficar só neste aparelho.'); }));
+    c.appendChild(r);
+    c.appendChild(el('p', 'muted', 'Quem tiver este link pode ver e alterar o roteiro. Se duas pessoas alterarem ao mesmo tempo, vale a última alteração enviada.'));
+  } else {
+    c.appendChild(el('p', '', 'Crie um link para o grupo. O roteiro que está neste aparelho vira o roteiro de todos, e cada alteração passa a aparecer para quem abrir o link.'));
+    c.appendChild(btn('Criar link do grupo', 'primary', function () { joinGroup(newCode(), true); render(false); toast('Grupo criado. Copie o link e mande para quem vai viajar.'); }));
+  }
+  root.appendChild(c);
+}
 function byId(id) { return S.places.filter(function (p) { return p.id === id; })[0] || null; }
 function stopName(id) { var s = S.stops.filter(function (x) { return x.id === id; })[0]; return s ? s.name : 'Outros'; }
 function areaPts() { return S.places.filter(function (p) { return area === 'all' || p.area === area; }); }
@@ -267,6 +310,7 @@ function panelRoteiro(root) {
   });
 }
 function panelMais(root) {
+  groupCard(root);
   var ch = el('div', 'card'); ch.appendChild(el('h2', '', 'Como usar'));
   [['Adicionar um ponto', 'Digite o nome do lugar na busca em cima do mapa, toque em Buscar e escolha o resultado. Confira a região e toque em Adicionar como ponto. Se não achar, tente o nome em inglês ou com a cidade junto.'],
    ['Retirar um ponto', 'Toque no ponto no mapa ou na lista da aba Pontos e, no fim da ficha, toque em Remover ponto. Ele sai também das rotas dos dias. Não há confirmação.'],
@@ -275,11 +319,11 @@ function panelMais(root) {
    ['Rota do dia', 'Escolha a região e o dia. Tirar remove o ponto só daquele dia, a seta muda a ordem e o campo Adicionar ponto ao dia inclui outro ponto da região.'],
    ['Fotos', 'Cada ponto mostra a foto principal do artigo da Wikipedia encontrado pelo nome. Se a foto não combinar, toque em Editar e cole o link de outra imagem.'],
    ['Idioma do mapa', 'O botão de camadas, no canto inferior direito do mapa, troca entre nomes em inglês e nomes no idioma local. A escolha fica salva neste aparelho.'],
-   ['Compartilhar', 'As alterações ficam salvas só neste aparelho. Para outra pessoa ver o mesmo roteiro, use Copiar meus dados, logo abaixo, e mande o texto para ela carregar.']
+   ['Compartilhar', 'Em Roteiro do grupo, no alto desta aba, crie o link do grupo e mande para quem vai viajar. Sem o grupo, as alterações ficam salvas só neste aparelho.']
   ].forEach(function (x) { var w = el('div'); w.appendChild(el('p', 'label', x[0])); w.appendChild(el('p', '', x[1])); ch.appendChild(w); });
   root.appendChild(ch);
   var c = el('div', 'card'); c.appendChild(el('h2', '', 'Dados do grupo'));
-  c.appendChild(el('p', 'muted', 'Por enquanto as alterações ficam salvas só neste aparelho. Para passar a outra pessoa, copie os dados aqui e peça para ela colar no mesmo campo.'));
+  c.appendChild(el('p', 'muted', 'Cópia manual do roteiro, para guardar ou passar a alguém fora do grupo: copie os dados aqui e cole no mesmo campo em outro aparelho.'));
   var ta = el('textarea'); ta.rows = 4; ta.id = 'dados'; ta.setAttribute('aria-label', 'Dados do roteiro'); ta.placeholder = 'Cole aqui os dados recebidos'; c.appendChild(ta);
   var r = el('div', 'row');
   r.appendChild(btn('Copiar meus dados', 'small', function () { var t = JSON.stringify(S); ta.value = t; ta.select(); if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toast('Dados copiados.'); }, function () { toast('Selecione o texto do campo e copie.'); }); }));
@@ -328,6 +372,7 @@ function doSearch(e) {
 function start(base) {
   BASE = base; var stored = null; try { stored = JSON.parse(localStorage.getItem(KEY)); } catch (e) { stored = null; }
   S = stored && stored.stops && stored.places ? stored : JSON.parse(JSON.stringify(base)); if (!S.stays) S.stays = {};
+  if ((S.v || 1) < (base.v || 1)) { base.places.forEach(function (bp) { var sp = byId(bp.id); if (sp && sp.q === bp.q) { sp.lat = bp.lat; sp.lon = bp.lon; } }); S.v = base.v; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
   map = L.map('map', { zoomControl: true }).setView([15, 103], 5);
   var osmAttr = '&copy; colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
   var bases = {
@@ -341,6 +386,12 @@ function start(base) {
   lines = L.layerGroup().addTo(map); pins = L.layerGroup().addTo(map);
   document.getElementById('sform').addEventListener('submit', doSearch);
   render(true);
+  fetch('firebase-config.json').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (cfg) {
+    if (!cfg || !cfg.databaseURL || !window.firebase) return;
+    window.firebase.initializeApp(cfg); window.FB = window.firebase.database();
+    var code = groupCode(); if (code) joinGroup(code, false);
+    if (tab === 'mais') render(false);
+  }).catch(function () {});
 }
 fetch('roteiro-dados.json').then(function (r) { return r.json(); }).then(start).catch(function () { document.getElementById('panel').textContent = 'Não foi possível carregar os dados do roteiro. Recarregue a página.'; });
 </script>
