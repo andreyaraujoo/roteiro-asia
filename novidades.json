@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-11-28-padrao-gasto",
+    "d": "28/11/2026",
+    "t": "Padrão de gasto na Nova viagem",
+    "o": "Ao criar uma viagem, você escolhe se ela é econômica, intermediária ou de luxo. A IA monta hospedagem, restaurantes, passeios, valores e dicas nesse padrão.",
+    "c": [
+      "Em Viagens, toque em Nova viagem.",
+      "No passo 1, escolha o Padrão de gasto: Econômica, Intermediária ou Luxo.",
+      "Siga os outros passos como antes. O pedido para a IA já vai com essa escolha."
+    ],
+    "go": "nova"
+  },
+  {
     "id": "2026-11-28-3convites",
     "d": "28/11/2026",
     "t": "Cada pessoa pode convidar 3 amigos",

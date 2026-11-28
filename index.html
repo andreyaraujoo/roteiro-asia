@@ -226,9 +226,11 @@ function connect(path, seed) {
 document.addEventListener('focusout', function () { setTimeout(function () { if (pendingRemote) { var ae = document.activeElement; if (!(ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT'))) { var v = pendingRemote; pendingRemote = null; if (v.t > lastT) applyRemote(v); } } }, 300); });
 function leaveGroup() { if (fbRef) fbRef.child('t').off(); fbRef = null; group = ''; tripId = ''; invite = ''; members = null; groupState = 'off'; try { localStorage.removeItem(KEY + '-grupo'); localStorage.removeItem(KEY + '-trip'); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
 /* Roteiro criado por IA: o site gera o pedido, a pessoa cola a resposta e o site confere antes de usar. */
-function aiPrompt(dest, when, who, pace, flights, file) {
+var BUD = { eco: ['Econômica', 'Gastar o mínimo: hospedagem simples e bem localizada, transporte público, comida de rua e de mercado, passeios gratuitos ou baratos.'], med: ['Intermediária', 'Conforto sem exagero: hotéis de categoria média, bons restaurantes locais, alguns passeios pagos e transporte por aplicativo quando compensar.'], lux: ['Luxo', 'O melhor de cada lugar: hotéis de alto padrão, restaurantes renomados, passeios privativos e traslados com motorista.'] };
+function aiPrompt(dest, when, who, pace, flights, file, bud) {
   return 'Monte um roteiro de viagem e responda SOMENTE com um JSON válido, dentro de um único bloco de código, sem texto antes ou depois.\n\n' +
     'Viagem: ' + dest + '\nDatas ou duração: ' + (when || 'conforme as passagens anexadas') + '\nQuem viaja: ' + who + '\nRitmo: ' + pace + '\n' +
+    (BUD[bud] ? 'Padrão de gasto: ' + BUD[bud][0] + '. ' + BUD[bud][1] + ' Escolha bairros de hospedagem, restaurantes, passeios e meios de transporte nesse padrão, e dê valores e dicas coerentes com ele.\n' : '') +
     (file ? 'Passagens já compradas: estão no arquivo anexado a esta conversa (print ou PDF). Leia nele datas, horários e aeroportos e use-os como fixos. Se não houver arquivo anexado, ou se não conseguir ler, peça o arquivo antes de responder. Não copie para o JSON nomes de passageiros, números de documento nem código de reserva.\n' : flights ? 'Passagens já compradas (use estas datas e horários como fixos): ' + flights + '\n' : 'Passagens ainda não compradas: sugira a melhor ordem das cidades e o que comprar.\n') +
     '\nRegras:\n- Texto em português do Brasil, frases curtas.\n- Divida a viagem em bases (cidades onde se dorme), com 3 a 6 pontos turísticos por base.\n- Latitude e longitude em graus decimais, o mais exatas que souber.\n- "q" é o nome do lugar como buscar no Google Maps, em inglês, com a cidade.\n- Valores na moeda local, sempre como aproximados.\n- Em "docs", liste documentos, vistos e vacinas para brasileiros, dizendo que é preciso confirmar na fonte oficial.\n- Em "checklist", liste tarefas com prazo antes da viagem.\n- Não invente números de voo nem reservas.\n\n' +
     'Formato exato:\n{"title":"Nome da viagem","subtitle":"Resumo em uma frase","facts":"Chegada, saída e fuso","alerts":[{"x":"alerta importante"}],' +
@@ -298,7 +300,7 @@ function cleanTrip(text) {
 }
 /* Nova viagem: o site não tem IA. Ele monta o pedido, a pessoa leva para a IA que já usa e cola a resposta aqui. */
 var wz = null;
-function newWz() { return { step: 1, bought: '', dest: '', when: '', who: 'Casal', pace: 'Ritmo moderado', flights: '', fmode: 'arquivo', copied: false, resp: '', T: null, busy: false }; }
+function newWz() { return { step: 1, bought: '', dest: '', when: '', who: 'Casal', pace: 'Ritmo moderado', flights: '', fmode: 'arquivo', bud: 'med', copied: false, resp: '', T: null, busy: false }; }
 function wzSave() { try { var c = JSON.parse(JSON.stringify(wz)); c.T = null; c.resp = ''; c.busy = false; c.cut = null; c.at = Date.now(); localStorage.setItem(KEY + '-wz', JSON.stringify(c)); } catch (e) {} }
 function wzClear() { wz = null; try { localStorage.removeItem(KEY + '-wz'); } catch (e) {} }
 function fld(label, node) { var w = el('label', 'fld'); w.appendChild(el('span', 'label', label)); w.appendChild(node); return w; }
@@ -346,6 +348,10 @@ function panelNova(root) {
     root.appendChild(fld(wz.bought === 'sim' && wz.fmode !== 'texto' ? 'Quando (opcional: a IA lê na passagem)' : 'Quando', inp('when', 'Ex.: 10 a 17 de julho, ou 7 dias em julho')));
     root.appendChild(fld('Quem viaja', pick('who', ['Casal', 'Família com crianças', 'Grupo de amigos', 'Uma pessoa', 'Família com idosos'])));
     root.appendChild(fld('Ritmo', pick('pace', ['Ritmo moderado', 'Ritmo tranquilo, com tempo livre', 'Ritmo intenso, ver o máximo'])));
+    if (!BUD[wz.bud]) wz.bud = 'med';
+    root.appendChild(el('p', 'label', 'Padrão de gasto'));
+    var bs = el('div', 'seg wide'); ['eco', 'med', 'lux'].forEach(function (k) { var b = btn(BUD[k][0], wz.bud === k ? 'on' : '', function () { wz.bud = k; wzSave(); render(false); }); b.setAttribute('aria-pressed', wz.bud === k ? 'true' : 'false'); bs.appendChild(b); }); root.appendChild(bs);
+    root.appendChild(el('p', 'muted', BUD[wz.bud][1]));
     if (wz.bought === 'sim') {
       if (!wz.fmode) wz.fmode = 'arquivo';
       root.appendChild(el('p', 'label', 'Suas passagens'));
@@ -364,7 +370,7 @@ function panelNova(root) {
     return;
   }
   if (wz.step === 2) {
-    var arq = wz.bought === 'sim' && wz.fmode !== 'texto', t = aiPrompt(wz.dest.trim(), wz.when.trim(), wz.who, wz.pace, wz.bought === 'sim' && !arq ? wz.flights.trim() : '', arq);
+    var arq = wz.bought === 'sim' && wz.fmode !== 'texto', t = aiPrompt(wz.dest.trim(), wz.when.trim(), wz.who, wz.pace, wz.bought === 'sim' && !arq ? wz.flights.trim() : '', arq, wz.bud);
     root.appendChild(el('h2', '', 'Leve o pedido para a IA'));
     root.appendChild(el('p', 'note', 'O site não tem IA própria. Você usa a IA que já tem, e o roteiro volta para cá.'));
     var how = el('ol', 'how'); [['Toque em ', 'Copiar pedido', '.'], (arq ? ['Abra o Claude, ou outra IA, cole o pedido e ', 'anexe o print ou o PDF da passagem', ' na mesma mensagem.'] : ['Abra o Claude, ou outra IA, e cole.', '', '']), ['Espere a resposta e copie ', 'o quadro de código inteiro', ', pelo botão Copiar dele.'], ['Volte aqui e toque em ', 'Já tenho a resposta', '.']].forEach(function (x) { var li = el('li', '', x[0]); if (x[1]) { li.appendChild(el('b', '', x[1])); li.appendChild(document.createTextNode(x[2])); } how.appendChild(li); }); root.appendChild(how);
