@@ -147,7 +147,7 @@ function renderChips() {
     c.appendChild(btn(s.name, area === s.id ? 'on' : '', function () { area = s.id; sel = null; dayKey = ''; routeInfo = null; found = null; render(true); }));
   });
   var t = document.getElementById('tabs'); t.textContent = '';
-  [['ponto', 'Pontos'], ['dia', 'Rota do dia'], ['roteiro', 'Dia a dia'], ['mais', 'Dados']].forEach(function (x) {
+  [['ponto', 'Pontos'], ['dia', 'Rota do dia'], ['roteiro', 'Dia a dia'], ['mais', 'Ajuda']].forEach(function (x) {
     t.appendChild(btn(x[1], tab === x[0] ? 'on' : '', function () { tab = x[0]; routeInfo = null; render(false); }));
   });
 }
@@ -240,6 +240,15 @@ function panelRoteiro(root) {
   });
 }
 function panelMais(root) {
+  var ch = el('div', 'card'); ch.appendChild(el('h2', '', 'Como usar'));
+  [['Adicionar um ponto', 'Digite o nome do lugar na busca em cima do mapa, toque em Buscar e escolha o resultado. Confira a região e toque em Adicionar como ponto. Se não achar, tente o nome em inglês ou com a cidade junto.'],
+   ['Retirar um ponto', 'Toque no ponto no mapa ou na lista da aba Pontos e, no fim da ficha, toque em Remover ponto. Ele sai também das rotas dos dias. Não há confirmação.'],
+   ['Editar um ponto', 'Na ficha, toque em Editar para mudar nome, valores, dicas e cuidados. Com a edição aberta, arraste o marcador escuro no mapa para corrigir a posição.'],
+   ['Hospedagem', 'Escolha a região, busque o hotel ou o endereço e toque em Definir como hospedagem. A partir daí cada ponto mostra o trajeto a pé e de carro.'],
+   ['Rota do dia', 'Escolha a região e o dia. Tirar remove o ponto só daquele dia, a seta muda a ordem e o campo Adicionar ponto ao dia inclui outro ponto da região.'],
+   ['Compartilhar', 'As alterações ficam salvas só neste aparelho. Para outra pessoa ver o mesmo roteiro, use Copiar meus dados, logo abaixo, e mande o texto para ela carregar.']
+  ].forEach(function (x) { var w = el('div'); w.appendChild(el('p', 'label', x[0])); w.appendChild(el('p', '', x[1])); ch.appendChild(w); });
+  root.appendChild(ch);
   var c = el('div', 'card'); c.appendChild(el('h2', '', 'Dados do grupo'));
   c.appendChild(el('p', 'muted', 'Por enquanto as alterações ficam salvas só neste aparelho. Para passar a outra pessoa, copie os dados aqui e peça para ela colar no mesmo campo.'));
   var ta = el('textarea'); ta.rows = 4; ta.id = 'dados'; ta.setAttribute('aria-label', 'Dados do roteiro'); ta.placeholder = 'Cole aqui os dados recebidos'; c.appendChild(ta);
