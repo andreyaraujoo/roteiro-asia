@@ -771,7 +771,9 @@ function groupCard(root) {
 function byId(id) { return S.places.filter(function (p) { return p.id === id; })[0] || null; }
 function stopName(id) { var s = S.stops.filter(function (x) { return x.id === id; })[0]; return s ? s.name : 'Outros'; }
 function areaPts() { return S.places.filter(function (p) { return area === 'all' || p.area === area; }); }
-function stay() { return area !== 'all' && S.stays[area] && S.stays[area].name ? S.stays[area] : null; }
+/* Na Rota do dia com Tudo marcado, a região que vale é a do dia escolhido. */
+function effArea() { if (tab === 'dia' && area === 'all' && dayKey) { var s = S.stops[+dayKey.split(':')[0]]; if (s) return s.id; } return area; }
+function stay() { var a = effArea(); return a !== 'all' && S.stays[a] && S.stays[a].name ? S.stays[a] : null; }
 function curDay() { if (!dayKey) return null; var a = dayKey.split(':'), s = S.stops[+a[0]]; return s && s.days[+a[1]] ? s.days[+a[1]] : null; }
 function routePts() { var d = curDay(); return d && d.route ? d.route.map(byId).filter(Boolean) : []; }
 function km(a, b) { var r = Math.PI / 180, dl = (b.lat - a.lat) * r, dn = (b.lon - a.lon) * r, h = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dn / 2) * Math.sin(dn / 2); return 12742 * Math.asin(Math.sqrt(h)); }
@@ -911,10 +913,13 @@ function stayCard(root) {
 
 function panelDia(root) {
   var c = el('div', 'card');
-  if (area === 'all') { c.appendChild(el('p', 'muted', 'Escolha uma região acima para ver a rota de cada dia.')); root.appendChild(c); return; }
+  var keys = []; S.stops.forEach(function (s, si) { if (area !== 'all' && s.id !== area) return; s.days.forEach(function (d, di) { keys.push(si + ':' + di); }); });
+  if (!keys.length) { c.appendChild(el('p', 'muted', 'Este roteiro ainda não tem dias cadastrados' + (area === 'all' ? '.' : ' nesta região.'))); root.appendChild(c); return; }
+  if (keys.indexOf(dayKey) < 0) { dayKey = keys[0]; routeInfo = null; }
   var ds = el('select'); ds.id = 'dsel'; ds.setAttribute('aria-label', 'Dia');
-  var o0 = el('option', '', 'Escolha o dia'); o0.value = ''; ds.appendChild(o0);
-  S.stops.forEach(function (s, si) { if (s.id !== area) return; s.days.forEach(function (d, di) { var o = el('option', '', d.title); o.value = si + ':' + di; if (o.value === dayKey) o.selected = true; ds.appendChild(o); }); });
+  S.stops.forEach(function (s, si) { if ((area !== 'all' && s.id !== area) || !s.days.length) return; var box = ds; if (area === 'all') { box = el('optgroup'); box.label = s.name; ds.appendChild(box); } s.days.forEach(function (d, di) { var o = el('option', '', d.title); o.value = si + ':' + di; if (o.value === dayKey) o.selected = true; box.appendChild(o); }); });
+  if (keys.length > 1) { var nav2 = el('div', 'row'), ix = keys.indexOf(dayKey), step = function (n) { return function () { dayKey = keys[ix + n]; routeInfo = null; render(false); }; }, pv = btn('Dia anterior', 'small', step(-1)), nx = btn('Próximo dia', 'small', step(1)); pv.disabled = ix <= 0; nx.disabled = ix >= keys.length - 1; nav2.appendChild(pv); nav2.appendChild(nx); c.appendChild(nav2); }
+  if (area === 'all') c.appendChild(el('p', 'eyebrow', stopName(S.stops[+dayKey.split(':')[0]].id)));
   ds.addEventListener('change', function () { dayKey = ds.value; routeInfo = null; render(false); });
   c.appendChild(ds);
   var day = curDay(), rp = routePts(), st = stay();
@@ -941,7 +946,7 @@ function panelDia(root) {
   else if (legs) c.appendChild(el('p', '', 'Total do dia: ' + fmin(move + visit) + ' (' + fmin(move) + ' de deslocamento ' + (mode === 'foot' ? 'a pé' : 'de carro') + ' e ' + fmin(visit) + ' de visitas)' + (routeInfo.est ? '. Estimativa: o servidor de rotas não respondeu.' : '.')));
   else if (chain.length > 1) c.appendChild(el('p', 'muted', 'Calculando a rota…'));
   if (!st) c.appendChild(el('p', 'muted', 'Sem hospedagem cadastrada: a rota começa no primeiro ponto.'));
-  var rest = areaPts().filter(function (p) { return day.route.indexOf(p.id) < 0; });
+  var ea = effArea(), rest = S.places.filter(function (p) { return (ea === 'all' || p.area === ea) && day.route.indexOf(p.id) < 0; });
   if (rest.length) { var as = el('select'); as.id = 'addsel'; as.setAttribute('aria-label', 'Adicionar ponto ao dia'); var a0 = el('option', '', 'Adicionar ponto ao dia'); a0.value = ''; as.appendChild(a0); rest.forEach(function (p) { var o = el('option', '', p.name); o.value = p.id; as.appendChild(o); }); as.addEventListener('change', function () { if (as.value) { day.route.push(as.value); routeInfo = null; save(); render(false); } }); c.appendChild(as); }
   if (rp.length) { var names = rp.map(gq), o = st ? sq(st) : names[0], d = st ? sq(st) : names[names.length - 1], way = st ? names : names.slice(1, -1); if (st || names.length > 1) { var gr = el('div', 'row'); gr.appendChild(link('Abrir a rota no Google Maps', gDir(o, d, way.slice(0, 9)), 'btn fill')); c.appendChild(gr); } }
   root.appendChild(c);
@@ -1071,7 +1076,7 @@ function panelPrep(root) {
    ['Retirar um ponto', 'Toque no ponto no mapa ou na lista e, no fim da ficha, toque em Remover ponto. Ele sai também das rotas dos dias.'],
    ['Editar um ponto', 'Na ficha, toque em Editar para mudar nome, valores, dicas e cuidados. Com a edição aberta, arraste o marcador escuro no mapa para corrigir a posição.'],
    ['Hospedagem', 'Escolha a região, busque o hotel ou o endereço e toque em Definir como hospedagem. A partir daí cada ponto mostra o trajeto a pé e de carro.'],
-   ['Rota do dia', 'No Mapa, escolha a região, toque em Rota do dia e escolha o dia. Tirar remove o ponto só daquele dia, a seta muda a ordem e o campo Adicionar ponto ao dia inclui outro ponto da região.'],
+   ['Rota do dia', 'No Mapa, toque em Rota do dia. Ela abre no primeiro dia da viagem; use Próximo dia ou a lista para trocar. Escolher uma região em cima mostra só os dias dela. Tirar remove o ponto só daquele dia, a seta muda a ordem e o campo Adicionar ponto ao dia inclui outro ponto da região.'],
    ['Fotos', 'Cada ponto mostra a foto principal do artigo da Wikipedia encontrado pelo nome. Se a foto não combinar, toque em Editar e cole o link de outra imagem.'],
    ['Idioma do mapa', 'O botão de camadas, no canto inferior direito do mapa, troca entre ruas em inglês e nomes no idioma local. Um ou outro lugar sem tradução cadastrada aparece no idioma local. A escolha fica salva neste aparelho.'],
    ['Criar outra viagem', 'Em Viagens, toque em Nova viagem. Você informa destino e datas, copia o pedido, cola numa IA e traz a resposta. Se já comprou as passagens, anexe o print ou o PDF delas na conversa com a IA. O roteiro vira uma viagem nova; as outras não mudam.'],
