@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Roteiro Tailândia e Vietnã</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500&display=swap">
@@ -143,6 +144,8 @@ ol.how{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px;fon
 <nav id="nav" aria-label="Seções"></nav>
 <div id="toast" role="status"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -668,12 +671,12 @@ function panelPrep(root) {
    ['Hospedagem', 'Escolha a região, busque o hotel ou o endereço e toque em Definir como hospedagem. A partir daí cada ponto mostra o trajeto a pé e de carro.'],
    ['Rota do dia', 'No Mapa, escolha a região, toque em Rota do dia e escolha o dia. Tirar remove o ponto só daquele dia, a seta muda a ordem e o campo Adicionar ponto ao dia inclui outro ponto da região.'],
    ['Fotos', 'Cada ponto mostra a foto principal do artigo da Wikipedia encontrado pelo nome. Se a foto não combinar, toque em Editar e cole o link de outra imagem.'],
-   ['Idioma do mapa', 'O botão de camadas, no canto inferior direito do mapa, troca entre nomes em inglês e nomes no idioma local. A escolha fica salva neste aparelho.'],
+   ['Idioma do mapa', 'O botão de camadas, no canto inferior direito do mapa, troca entre ruas em inglês e nomes no idioma local. Um ou outro lugar sem tradução cadastrada aparece no idioma local. A escolha fica salva neste aparelho.'],
    ['Criar outra viagem', 'Em Viagens, toque em Nova viagem. Você informa destino e datas, copia o pedido, cola numa IA e traz a resposta. Se já comprou as passagens, anexe o print ou o PDF delas na conversa com a IA. O roteiro vira uma viagem nova; as outras não mudam.'],
    ['Compartilhar', 'Em Viagens, com a viagem aberta, copie o link de convite e mande para quem vai viajar. Cada pessoa entra com a própria conta do Google.']
   ].forEach(function (x) { var w = el('div'); w.appendChild(el('p', 'label', x[0])); w.appendChild(el('p', '', x[1])); b.appendChild(w); });
   d.appendChild(b); root.appendChild(d);
-  root.appendChild(el('p', 'muted', 'Mapa e dados: © colaboradores do OpenStreetMap e Esri. Busca: Photon (Komoot). Rotas: OSRM, servidor da FOSSGIS.'));
+  root.appendChild(el('p', 'muted', 'Mapa e dados: OpenFreeMap, © OpenMapTiles, © colaboradores do OpenStreetMap e Esri. Busca: Photon (Komoot). Rotas: OSRM, servidor da FOSSGIS.'));
 }
 
 var lastView = '', needFit = false;
@@ -722,11 +725,17 @@ function start(base) {
   if ((S.v || 1) < (base.v || 1)) { base.places.forEach(function (bp) { var sp = byId(bp.id); if (sp && sp.q === bp.q) { sp.lat = bp.lat; sp.lon = bp.lon; } }); S.v = base.v; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
   map = L.map('map', { zoomControl: true }).setView([15, 103], 5);
   var osmAttr = '&copy; colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-  var bases = {
-    'Inglês (Esri)': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles &copy; Esri' }),
-    'Nomes locais (OpenStreetMap)': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: osmAttr })
-  };
-  var pickBase = 'Inglês (Esri)'; try { var sb = localStorage.getItem(KEY + '-mapa'); if (sb && bases[sb]) pickBase = sb; } catch (e) {}
+  var EN = 'Ruas em inglês', esri = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles &copy; Esri' });
+  var bases = {}, webgl = false; try { var cv = document.createElement('canvas'); webgl = !!(cv.getContext('webgl2') || cv.getContext('webgl')); } catch (e) {}
+  if (webgl && window.maplibregl && L.maplibreGL) {
+    /* Mapa vetorial do OpenFreeMap (sem chave e sem cadastro): permite escolher o nome em inglês de cada rua. */
+    var gl = L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty', attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/">OpenMapTiles</a>, dados ' + osmAttr });
+    var english = function () { try { var m = gl.getMaplibreMap(); m.getStyle().layers.forEach(function (l) { var tf = l.layout && l.layout['text-field']; if (tf && JSON.stringify(tf).indexOf('name') >= 0) m.setLayoutProperty(l.id, 'text-field', ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']]); }); } catch (e) {} };
+    gl.on('add', function () { try { var m = gl.getMaplibreMap(); if (m.isStyleLoaded()) english(); else m.once('load', english); m.on('error', function () {}); } catch (e) {} });
+    bases[EN] = gl; bases['Inglês, só ruas principais (Esri)'] = esri;
+  } else bases[EN] = esri;
+  bases['Nomes locais (OpenStreetMap)'] = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: osmAttr });
+  var pickBase = EN; try { var sb = localStorage.getItem(KEY + '-mapa'); if (sb && bases[sb]) pickBase = sb; } catch (e) {}
   bases[pickBase].addTo(map);
   L.control.layers(bases, null, { position: 'bottomright', collapsed: true }).addTo(map);
   map.on('baselayerchange', function (ev) { try { localStorage.setItem(KEY + '-mapa', ev.name); } catch (e) {} });
