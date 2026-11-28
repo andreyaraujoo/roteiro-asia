@@ -24,6 +24,17 @@
           }
         }
       }
+    },
+    "pedidos": {
+      ".read": "auth != null",
+      "$id": {
+        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && data.child('uid').val() === auth.uid))",
+        ".validate": "newData.child('x').isString() && newData.child('x').val().length > 4 && newData.child('x').val().length <= 500 && newData.child('who').isString() && newData.child('who').val().length <= 40 && newData.child('uid').isString() && newData.child('t').isNumber()",
+        "status": {
+          ".write": "auth != null",
+          ".validate": "newData.val() === 'novo' || newData.val() === 'fila' || newData.val() === 'fazendo' || newData.val() === 'feito'"
+        }
+      }
     }
   }
 }

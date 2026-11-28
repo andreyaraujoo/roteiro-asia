@@ -97,6 +97,7 @@ ol.legs li{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:
 .act{display:grid;grid-template-columns:50px 1fr;gap:8px;font-size:15px}
 .act b{font-weight:600;font-variant-numeric:tabular-nums}
 details{border-top:1px solid var(--line)}
+.trow+details{border-top:0}
 summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer}
 details>div{display:flex;flex-direction:column;gap:10px;padding-bottom:12px}
 #nav{display:flex;flex:0 0 auto;border-top:1px solid var(--line);background:var(--surface);padding-bottom:env(safe-area-inset-bottom);position:relative;z-index:2}
@@ -381,6 +382,48 @@ function acceptInvite() {
   window.FB.ref('trips/' + inv.trip + '/members/' + user.uid).set(m).then(open, open);
 }
 function emptyTrip(title) { return { origem: 'nova', v: 1, title: title, subtitle: '', facts: '', alerts: [], docs: [], checklist: [], flights: [], notes: [], stays: {}, places: [], stops: [{ id: 'b1', name: 'Primeira cidade', dates: '', nights: '', note: '', days: [] }] }; }
+/* Ideias e pedidos: quem usa o site cadastra o que quer ver construído. Fica em /pedidos; a fila e o que já foi entregue vêm de roadmap.json. */
+var reqs = null, reqErr = '', roadmap = null, ST = { novo: 'Novo', fila: 'Na fila', fazendo: 'Fazendo', feito: 'Feito' };
+function loadReqs() {
+  if (!user || !window.FB) return;
+  window.FB.ref('pedidos').limitToLast(200).once('value').then(function (s) { var v = s.val() || {}; reqErr = ''; reqs = Object.keys(v).map(function (k) { var o = v[k] || {}; return { k: k, x: String(o.x || ''), who: String(o.who || ''), uid: o.uid, t: o.t || 0, status: ST[o.status] ? o.status : 'novo' }; }).sort(function (a, b) { return b.t - a.t; }); if (tab === 'ideias') render(false); })
+    .catch(function () { reqs = []; reqErr = 'Não foi possível carregar os pedidos. Se o erro continuar, falta publicar as regras novas no Firebase.'; if (tab === 'ideias') render(false); });
+}
+function panelIdeias(root) {
+  var bar = el('div', 'wbar'), bk = btn('', 'ib', function () { go('viagens'); }); bk.appendChild(icon('i-back')); bk.setAttribute('aria-label', 'Voltar para Minhas viagens'); bar.appendChild(bk); bar.appendChild(el('strong', 'grow', 'Ideias e pedidos')); root.appendChild(bar);
+  root.appendChild(el('h1', 'big', 'O que falta no site?'));
+  root.appendChild(el('p', 'muted', 'Escreva o que você quer que o site faça ou o que está atrapalhando. Cada pedido entra na lista abaixo e vai sendo construído.'));
+  if (!roadmap) { roadmap = { fila: [], feito: [] }; fetch('roadmap.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (j) { roadmap = { fila: Array.isArray(j.fila) ? j.fila : [], feito: Array.isArray(j.feito) ? j.feito : [] }; if (tab === 'ideias') render(false); }).catch(function () {}); }
+  if (!accounts) root.appendChild(el('p', 'care', 'As contas não estão ligadas neste site agora, então não dá para enviar pedidos.'));
+  else if (!user) { var c = el('div', 'card'); c.appendChild(el('p', '', 'Entre com sua conta do Google para enviar um pedido e ver os que já foram feitos.')); c.appendChild(loginBtn()); root.appendChild(c); }
+  else {
+    if (!reqs) loadReqs();
+    var ta = el('textarea'); ta.id = 'pedido'; ta.rows = 3; ta.maxLength = 500; ta.placeholder = 'Ex.: quero poder trocar o horário de uma atividade do dia.'; ta.setAttribute('aria-label', 'Seu pedido'); try { ta.value = sessionStorage.getItem(KEY + '-pedido') || ''; } catch (e) {} ta.addEventListener('input', function () { try { sessionStorage.setItem(KEY + '-pedido', ta.value); } catch (e) {} }); root.appendChild(ta);
+    root.appendChild(btn('Enviar pedido', 'primary big', function () {
+      var x = ta.value.trim(); if (x.length < 5) { toast('Escreva o pedido com um pouco mais de detalhe.'); return; }
+      var k = window.FB.ref('pedidos').push().key;
+      window.FB.ref('pedidos/' + k).set({ x: x.slice(0, 500), who: (user.displayName || user.email || 'Sem nome').slice(0, 40), uid: user.uid, t: Date.now(), status: 'novo' }).then(function () { try { sessionStorage.removeItem(KEY + '-pedido'); } catch (e) {} toast('Pedido enviado.'); loadReqs(); render(false); }).catch(function () { toast('Não foi possível enviar. Se o erro continuar, falta publicar as regras novas no Firebase.'); });
+    }));
+    var l = el('div', 'card'); l.appendChild(el('h3', '', 'Pedidos enviados'));
+    if (reqErr) l.appendChild(el('p', 'care', reqErr));
+    else if (!reqs) l.appendChild(el('p', 'muted', 'Carregando…'));
+    else if (!reqs.length) l.appendChild(el('p', 'muted', 'Nenhum pedido ainda. O primeiro pode ser o seu.'));
+    else {
+      reqs.forEach(function (q) {
+        var w = el('div', 'day'); w.appendChild(el('p', '', q.x));
+        var r = el('div', 'row'); r.appendChild(el('span', 'muted grow', q.who + (q.t ? ' · ' + fdate(q.t) : '')));
+        var s = el('select'); s.style.width = 'auto'; s.setAttribute('aria-label', 'Situação do pedido'); Object.keys(ST).forEach(function (k) { var o = el('option', '', ST[k]); o.value = k; if (k === q.status) o.selected = true; s.appendChild(o); });
+        s.addEventListener('change', function () { var v = s.value; window.FB.ref('pedidos/' + q.k + '/status').set(v).then(function () { q.status = v; toast('Situação atualizada.'); }).catch(function () { s.value = q.status; toast('Não foi possível atualizar.'); }); }); r.appendChild(s);
+        if (q.uid === user.uid) r.appendChild(btn('Apagar', 'small danger', function () { if (!sure('Apagar este pedido?')) return; window.FB.ref('pedidos/' + q.k).remove().then(function () { loadReqs(); }).catch(function () { toast('Não foi possível apagar.'); }); }));
+        w.appendChild(r); l.appendChild(w);
+      });
+      l.appendChild(btn('Copiar pedidos em aberto', 'small', function () { var t = reqs.filter(function (q) { return q.status !== 'feito'; }).map(function (q) { return '- [' + ST[q.status] + '] ' + q.x + ' (' + q.who + ', ' + fdate(q.t) + ')'; }).join('\n') || 'Nenhum pedido em aberto.'; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast('Pedidos copiados. Cole na conversa com o Claude.'); }, function () { toast('Não foi possível copiar.'); }); else toast('Não foi possível copiar neste navegador.'); }));
+    }
+    root.appendChild(l);
+  }
+  if (roadmap && roadmap.fila.length) { var f = el('div', 'card'); f.appendChild(el('h3', '', 'Já está na fila')); roadmap.fila.forEach(function (i) { var w = el('div'); w.appendChild(el('p', '', String(i.x || ''))); if (i.d) w.appendChild(el('p', 'muted', String(i.d))); f.appendChild(w); }); root.appendChild(f); }
+  if (roadmap && roadmap.feito.length) { var d = el('details'), b = el('div'); d.appendChild(el('summary', '', 'Já entregue (' + roadmap.feito.length + ')')); roadmap.feito.forEach(function (i) { b.appendChild(el('p', '', String(i.x || '') + (i.q ? ' · ' + String(i.q) : ''))); }); d.appendChild(b); root.appendChild(d); }
+}
 function panelViagens(root) {
   var top = el('div', 'row between'); top.appendChild(el('h1', 'big', 'Minhas viagens'));
   if (user) { var av = el('span', 'avatar', (user.displayName || user.email || '?').charAt(0).toUpperCase()); av.setAttribute('aria-hidden', 'true'); top.appendChild(av); }
@@ -427,6 +470,7 @@ function panelViagens(root) {
     rr.appendChild(btn('Criar viagem vazia', 'small', function () { var t = ti.value.trim(); if (t.length < 3) { toast('Dê um nome para a viagem.'); return; } createTrip(t, emptyTrip(t)); }));
     b1.appendChild(rr); b1.appendChild(el('p', 'muted', 'A viagem aberta antes continua guardada em Minhas viagens.')); d1.appendChild(b1); root.appendChild(d1);
   }
+  var ib = btn('', 'trow', function () { reqs = null; go('ideias'); }), ig = el('span', 'grow'); ig.appendChild(el('span', 'name', 'Ideias e pedidos')); ig.appendChild(el('span', 'muted', 'Peça melhorias e veja o que já está na fila.')); ib.appendChild(ig); ib.appendChild(icon('i-chev')); root.appendChild(ib);
   var d2 = el('details'), b2 = el('div'); d2.appendChild(el('summary', '', 'Cópia manual e roteiro original'));
   b2.appendChild(el('p', 'muted', 'Para guardar o roteiro aberto ou passar a alguém fora do grupo: copie os dados aqui e cole no mesmo campo em outro aparelho.'));
   var ta = el('textarea'); ta.rows = 4; ta.id = 'dados'; ta.setAttribute('aria-label', 'Dados do roteiro'); ta.placeholder = 'Cole aqui os dados recebidos'; b2.appendChild(ta);
@@ -534,7 +578,7 @@ function renderChips() {
   });
   var n = document.getElementById('nav'), v = view(); n.textContent = '';
   [['viagens', 'Viagens', 'i-bag'], ['ponto', 'Mapa', 'i-pin'], ['roteiro', 'Roteiro', 'i-cal'], ['prep', 'Preparação', 'i-list']].forEach(function (x) {
-    var on = v === (x[0] === 'ponto' ? 'mapa' : x[0]), b = btn('', on ? 'on' : '', function () { go(x[0]); }); b.appendChild(icon(x[2])); b.appendChild(el('span', '', x[1])); if (on) b.setAttribute('aria-current', 'page'); n.appendChild(b);
+    var on = v === (x[0] === 'ponto' ? 'mapa' : x[0]) || (x[0] === 'viagens' && v === 'ideias'), b = btn('', on ? 'on' : '', function () { go(x[0]); }); b.appendChild(icon(x[2])); b.appendChild(el('span', '', x[1])); if (on) b.setAttribute('aria-current', 'page'); n.appendChild(b);
   });
 }
 
@@ -687,7 +731,7 @@ function render(fit) {
   renderChips();
   var root = document.getElementById('panel'); root.textContent = '';
   if (v === 'mapa') mapTop(root);
-  if (tab === 'ponto') panelPonto(root); else if (tab === 'dia') panelDia(root); else if (tab === 'roteiro') panelRoteiro(root); else if (tab === 'viagens') panelViagens(root); else if (tab === 'nova') panelNova(root); else panelPrep(root);
+  if (tab === 'ponto') panelPonto(root); else if (tab === 'dia') panelDia(root); else if (tab === 'roteiro') panelRoteiro(root); else if (tab === 'viagens') panelViagens(root); else if (tab === 'nova') panelNova(root); else if (tab === 'ideias') panelIdeias(root); else panelPrep(root);
   if (v !== 'mapa') { if (fit) needFit = true; lastView = v; return; }
   if (lastView !== 'mapa') { map.invalidateSize(); if (needFit) fit = true; }
   if (fit) needFit = false; lastView = v; drawMap(fit);
@@ -754,7 +798,7 @@ function start(base) {
       auth.onAuthStateChanged(function (u) {
         user = u || null;
         if (user) { loadTrips(); if (pendingInv) acceptInvite(); else if (!fbRef) { var last = ''; try { last = localStorage.getItem(KEY + '-trip') || ''; } catch (e) {} if (last) openTrip(last); else if (!group && tab === 'ponto') tab = 'viagens'; } }
-        else { myTrips = null; if (tripId) leaveGroup(); }
+        else { myTrips = null; reqs = null; if (tripId) leaveGroup(); }
         render(false);
       });
     }

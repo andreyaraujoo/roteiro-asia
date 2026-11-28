@@ -1,0 +1,23 @@
+{
+  "fila": [
+    {"x": "Editar no site o dia a dia, os voos, os documentos e o checklist", "d": "Hoje só os pontos do mapa têm edição."},
+    {"x": "Convite só para ver, sem poder editar", "d": "Hoje todo convidado pode editar a viagem."},
+    {"x": "Modelos prontos por destino e por tipo de viagem", "d": "Ex.: Nordeste do Brasil, viagem de casal, viagem em família."},
+    {"x": "Ler o roteiro sem internet", "d": "Para consultar durante a viagem, sem sinal."}
+  ],
+  "feito": [
+    {"x": "Ideias e pedidos dentro do site", "q": "28/11/2026"},
+    {"x": "Mapa com nomes de ruas em inglês", "q": "28/11/2026"},
+    {"x": "Aviso quando a resposta da IA vem cortada", "q": "28/11/2026"},
+    {"x": "Aceitar a resposta da IA copiada com aspas curvas e colchetes faltando", "q": "28/11/2026"},
+    {"x": "Anexar print ou PDF da passagem na IA", "q": "28/11/2026"},
+    {"x": "Nova viagem em 3 passos, com roteiro feito pela IA", "q": "28/11/2026"},
+    {"x": "Visual novo, Caderno de viagem", "q": "28/11/2026"},
+    {"x": "Contas com login do Google, Minhas viagens e convite por link", "q": "28/11/2026"},
+    {"x": "Edição em grupo, com versões guardadas e quem alterou", "q": "28/11/2026"},
+    {"x": "Foto de cada ponto", "q": "28/11/2026"},
+    {"x": "Rota do dia, com tempo de deslocamento, de visita e total", "q": "28/11/2026"},
+    {"x": "Hospedagem por cidade e trajeto a pé ou de carro até cada ponto", "q": "28/11/2026"},
+    {"x": "Mapa que arrasta, com busca de lugares e adicionar ou remover pontos", "q": "28/11/2026"}
+  ]
+}
