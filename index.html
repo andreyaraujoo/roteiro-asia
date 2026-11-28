@@ -33,7 +33,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #results button{border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;font-weight:500;padding:10px 12px}
 #results .box{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
 .tabs{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
-.tabs button{flex:1;padding:7px 4px;font-size:14px}
+.tabs button{flex:1;padding:7px 2px;font-size:13px}
 #panel{flex:1;overflow:auto;padding:14px 12px 40px;display:flex;flex-direction:column;gap:12px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
 .eyebrow{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--jade)}
@@ -80,6 +80,7 @@ ol.legs li{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:
 <div id="toast" role="status"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
 var KEY = 'roteiro-asia-v1';
@@ -95,24 +96,37 @@ function toast(t) { var x = document.getElementById('toast'); x.textContent = t;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Não foi possível salvar neste aparelho.'); } pushGroup(); }
 
 /* Grupo: o roteiro inteiro fica num único registro do Firebase, em /roteiros/<código>. Quem tem o link com o código lê e grava. */
+var accounts = false, auth = null, user = null, tripId = '', myTrips = null, pendingInv = null, invite = '', members = null;
 var fbRef = null, group = '', clientId = Math.random().toString(36).slice(2), lastT = 0, pendingRemote = null, groupState = 'off', lastWho = '', lastSnap = 0, logRows = null;
 function myName() { var n = ''; try { n = localStorage.getItem(KEY + '-nome') || ''; } catch (e) {} return n; }
-function askName() { var n = myName(); if (n) return n; n = (window.prompt('Qual é o seu nome? Ele aparece para o grupo nas alterações que você fizer.') || '').trim().slice(0, 30); if (n) { try { localStorage.setItem(KEY + '-nome', n); } catch (e) {} } return n || 'Sem nome'; }
+function askName() { if (user) return (user.displayName || user.email || 'Sem nome').slice(0, 30); var n = myName(); if (n) return n; n = (window.prompt('Qual é o seu nome? Ele aparece para o grupo nas alterações que você fizer.') || '').trim().slice(0, 30); if (n) { try { localStorage.setItem(KEY + '-nome', n); } catch (e) {} } return n || 'Sem nome'; }
 function fdate(t) { var d = new Date(t), p = function (x) { return String(x).padStart(2, '0'); }; return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' às ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
 function snapshot(js, t, who) { var k = fbRef.child('log').push().key, up = {}; up['log/' + k] = { t: t, who: who }; up['hist/' + k] = js; return fbRef.update(up).then(function () { return fbRef.child('log').once('value'); }).then(function (s) { var ks = Object.keys(s.val() || {}).sort(), del = {}; if (ks.length > 30) { ks.slice(0, ks.length - 30).forEach(function (x) { del['log/' + x] = null; del['hist/' + x] = null; }); return fbRef.update(del); } }).catch(function () {}); }
 function groupCode() { var m = location.hash.match(/^#g-([A-Za-z0-9]{12,40})$/); if (m) return m[1]; try { return localStorage.getItem(KEY + '-grupo') || ''; } catch (e) { return ''; } }
 function newCode() { var a = new Uint8Array(16), s = ''; crypto.getRandomValues(a); a.forEach(function (b) { s += 'abcdefghijkmnpqrstuvwxyz23456789'.charAt(b % 32); }); return s; }
 function pushGroup() {
   if (!fbRef) return; var who = askName(), js = JSON.stringify(S); lastT = Date.now(); lastWho = who;
-  fbRef.update({ json: js, t: lastT, by: clientId, who: who }).catch(function () { toast('Não foi possível enviar a alteração ao grupo. Ela ficou salva neste aparelho.'); });
+  var up0 = { json: js, t: lastT, by: clientId, who: who }; if (tripId) { up0.title = S.title || 'Viagem'; if (user) window.FB.ref('userTrips/' + user.uid + '/' + tripId).update({ title: up0.title, t: lastT }).catch(function () {}); }
+  fbRef.update(up0).catch(function () { toast('Não foi possível enviar a alteração ao grupo. Ela ficou salva neste aparelho.'); });
   if (lastT - lastSnap > 180000) { lastSnap = lastT; snapshot(js, lastT, who); logRows = null; }
 }
 function applyRemote(v) { try { var o = JSON.parse(v.json); if (!o.stops || !o.places) return; S = o; if (!S.stays) S.stays = {}; lastT = v.t; lastWho = v.who || ''; logRows = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} routeInfo = null; if (sel && !byId(sel)) sel = null; render(false); } catch (e) {} }
 function joinGroup(code, seed) {
   if (!window.FB || !code) return;
+  group = code; tripId = ''; invite = ''; members = null; try { localStorage.setItem(KEY + '-grupo', code); localStorage.removeItem(KEY + '-trip'); } catch (e) {} if (location.hash !== '#g-' + code) history.replaceState(null, '', '#g-' + code);
+  connect('roteiros/' + code, seed);
+  window.FB.ref('roteiros/' + code + '/moved').once('value').then(function (s) { var m = s.val(); if (!m || !m.trip || !accounts || group !== code) return; pendingInv = { trip: m.trip, code: m.invite }; if (user) acceptInvite(); else { tab = 'viagens'; render(false); toast('Este roteiro agora usa contas. Entre com Google para continuar.'); } }).catch(function () {});
+}
+function openTrip(id) {
+  if (!window.FB || !user || !id) return;
+  tripId = id; group = ''; invite = ''; members = null; try { localStorage.setItem(KEY + '-trip', id); localStorage.removeItem(KEY + '-grupo'); } catch (e) {} if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  connect('trips/' + id, false);
+  window.FB.ref('trips/' + id + '/invite').once('value').then(function (s) { if (tripId === id) { invite = s.val() || ''; if (tab === 'viagens') render(false); } }).catch(function () {});
+}
+function connect(path, seed) {
   if (fbRef) fbRef.child('t').off();
-  group = code; logRows = null; try { localStorage.setItem(KEY + '-grupo', code); } catch (e) {} if (location.hash !== '#g-' + code) history.replaceState(null, '', '#g-' + code);
-  fbRef = window.FB.ref('roteiros/' + code); groupState = 'on';
+  logRows = null; lastT = 0; lastWho = ''; lastSnap = 0; pendingRemote = null;
+  fbRef = window.FB.ref(path); groupState = 'on';
   var first = true, ref = fbRef;
   ref.child('t').on('value', function (snap) {
     var t = snap.val();
@@ -126,10 +140,10 @@ function joinGroup(code, seed) {
       if (typing) { pendingRemote = v; return; }
       applyRemote(v);
     });
-  }, function () { groupState = 'erro'; toast('Não foi possível conectar ao grupo.'); });
+  }, function () { groupState = 'erro'; if (fbRef === ref) { fbRef = null; if (tripId) { tripId = ''; try { localStorage.removeItem(KEY + '-trip'); } catch (e) {} } render(false); } toast('Sem acesso a este roteiro. Peça um novo convite.'); });
 }
 document.addEventListener('focusout', function () { setTimeout(function () { if (pendingRemote) { var ae = document.activeElement; if (!(ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT'))) { var v = pendingRemote; pendingRemote = null; if (v.t > lastT) applyRemote(v); } } }, 300); });
-function leaveGroup() { if (fbRef) fbRef.child('t').off(); fbRef = null; group = ''; groupState = 'off'; try { localStorage.removeItem(KEY + '-grupo'); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
+function leaveGroup() { if (fbRef) fbRef.child('t').off(); fbRef = null; group = ''; tripId = ''; invite = ''; members = null; groupState = 'off'; try { localStorage.removeItem(KEY + '-grupo'); localStorage.removeItem(KEY + '-trip'); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
 /* Roteiro criado por IA: o site gera o pedido, a pessoa cola a resposta e o site confere antes de usar. */
 function aiPrompt(dest, when, who, pace, flights) {
   return 'Monte um roteiro de viagem e responda SOMENTE com um JSON válido, sem texto antes ou depois e sem bloco de código.\n\n' +
@@ -184,14 +198,73 @@ function aiCard(root) {
   c.appendChild(btn('3. Conferir e usar este roteiro', '', function () {
     var T; try { T = cleanTrip(ans.value); } catch (e) { toast(e.message); return; }
     var nd = T.stops.reduce(function (n, s) { return n + s.days.length; }, 0);
-    if (!sure('"' + T.title + '": ' + T.stops.length + ' bases, ' + nd + ' dias e ' + T.places.length + ' pontos.\n\nUsar este roteiro no lugar do atual' + (group ? ', para todo o grupo?' : '?'))) return;
+    if (!sure('"' + T.title + '": ' + T.stops.length + ' bases, ' + nd + ' dias e ' + T.places.length + ' pontos.\n\nUsar este roteiro no lugar do atual' + (fbRef ? ', para todo o grupo?' : '?'))) return;
     S = T; area = 'all'; sel = null; dayKey = ''; routeInfo = null; tab = 'roteiro'; save(); render(true); toast('Roteiro criado. Confira posições e valores, que vêm aproximados.');
   }));
   root.appendChild(c);
 }
+/* Contas: login com Google, viagens por pessoa em /trips/<id>, índice em /userTrips/<uid>, convite por link. */
+function me() { return { role: 'owner', name: (user.displayName || '').slice(0, 40), email: (user.email || '').slice(0, 80) }; }
+function loadTrips() { if (!user) return; window.FB.ref('userTrips/' + user.uid).once('value').then(function (s) { var v = s.val() || {}; myTrips = Object.keys(v).map(function (k) { return { id: k, title: v[k].title || 'Viagem', t: v[k].t || 0 }; }).sort(function (a, b) { return b.t - a.t; }); if (tab === 'viagens') render(false); }).catch(function () { myTrips = []; }); }
+function createTrip(title, data, then) {
+  var id = newCode(), inv = newCode(), now = Date.now(), mem = {}, d = JSON.parse(JSON.stringify(data)); mem[user.uid] = me(); d.title = title;
+  window.FB.ref('trips/' + id).set({ json: JSON.stringify(d), t: now, by: clientId, who: askName(), title: title, invite: inv, members: mem })
+    .then(function () { return window.FB.ref('userTrips/' + user.uid + '/' + id).set({ title: title, t: now }); })
+    .then(function () { if (then) then(id, inv); S = d; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} sel = null; dayKey = ''; routeInfo = null; area = 'all'; openTrip(id); loadTrips(); render(true); toast('Viagem criada.'); })
+    .catch(function () { toast('Não foi possível criar a viagem. Tente de novo.'); });
+}
+function acceptInvite() {
+  if (!user || !pendingInv) return; var inv = pendingInv, m = me(); pendingInv = null; m.role = 'editor'; m.code = inv.code;
+  var open = function () { window.FB.ref('trips/' + inv.trip + '/title').once('value').then(function (s) { return window.FB.ref('userTrips/' + user.uid + '/' + inv.trip).update({ title: s.val() || 'Viagem', t: Date.now() }); }).then(function () { openTrip(inv.trip); loadTrips(); tab = 'ponto'; render(true); toast('Você entrou na viagem.'); }).catch(function () { toast('Este convite não vale mais. Peça um novo link.'); }); };
+  window.FB.ref('trips/' + inv.trip + '/members/' + user.uid).set(m).then(open, open);
+}
+function emptyTrip(title) { return { origem: 'nova', v: 1, title: title, subtitle: '', facts: '', alerts: [], docs: [], checklist: [], flights: [], notes: [], stays: {}, places: [], stops: [{ id: 'b1', name: 'Primeira cidade', dates: '', nights: '', note: '', days: [] }] }; }
+function panelViagens(root) {
+  var c = el('div', 'card');
+  if (!accounts) { c.appendChild(el('h2', '', 'Viagens')); c.appendChild(el('p', 'muted', 'As contas ainda não foram ligadas neste site. Por enquanto o roteiro é compartilhado pelo link do grupo, na aba Ajuda.')); root.appendChild(c); return; }
+  if (!user) {
+    c.appendChild(el('h2', '', 'Entrar')); c.appendChild(el('p', '', pendingInv ? 'Você recebeu um convite para uma viagem. Entre com sua conta do Google para abrir.' : 'Entre com sua conta do Google para ver suas viagens, criar novas e convidar pessoas.'));
+    c.appendChild(btn('Entrar com Google', 'primary', function () { auth.signInWithPopup(new window.firebase.auth.GoogleAuthProvider()).catch(function (e) { toast(e && e.code === 'auth/popup-blocked' ? 'O navegador bloqueou a janela de login. Permita pop-ups para este site e tente de novo.' : 'Não foi possível entrar. Tente de novo.'); }); }));
+    c.appendChild(el('p', 'muted', 'O site guarda só seu nome e e-mail, para mostrar ao grupo quem alterou o quê.'));
+    root.appendChild(c); return;
+  }
+  c.appendChild(el('p', 'eyebrow', 'Conta')); c.appendChild(el('h2', '', user.displayName || 'Você')); c.appendChild(el('p', 'muted', user.email || ''));
+  c.appendChild(btn('Sair da conta', 'small', function () { leaveGroup(); auth.signOut(); }));
+  root.appendChild(c);
+  var l = el('div', 'card'); l.appendChild(el('h2', '', 'Minhas viagens'));
+  if (!myTrips) l.appendChild(el('p', 'muted', 'Carregando…'));
+  else if (!myTrips.length) l.appendChild(el('p', 'muted', 'Você ainda não tem viagens na conta. Crie uma abaixo ou abra um link de convite.'));
+  else myTrips.forEach(function (t) { var r = el('div', 'row'); r.appendChild(el('strong', '', t.title)); if (t.id === tripId) r.appendChild(el('span', 'muted', 'aberta agora')); else r.appendChild(btn('Abrir', 'small', function () { openTrip(t.id); tab = 'ponto'; area = 'all'; sel = null; dayKey = ''; render(true); })); l.appendChild(r); });
+  root.appendChild(l);
+  if (group) {
+    var g = el('div', 'card'); g.appendChild(el('h2', '', 'Trazer o roteiro do grupo para as contas'));
+    g.appendChild(el('p', '', 'O roteiro aberto está compartilhado pelo link antigo, sem login. Ao trazer, ele vira uma viagem da sua conta, com o histórico de quem alterou pelo nome do login. Quem abrir o link antigo é convidado a entrar com Google e cai na mesma viagem.'));
+    g.appendChild(btn('Trazer este roteiro para as contas', 'primary', function () { if (!sure('Trazer "' + (S.title || 'este roteiro') + '" para as contas? A partir daí, quem usa o link antigo precisa entrar com Google.')) return; var old = group; createTrip(S.title || 'Viagem', S, function (id, inv) { window.FB.ref('roteiros/' + old + '/moved').set({ trip: id, invite: inv }).catch(function () {}); }); }));
+    root.appendChild(g);
+  }
+  if (tripId) {
+    var s = el('div', 'card'); s.appendChild(el('h2', '', 'Convidar para esta viagem'));
+    if (invite) { var url = location.origin + location.pathname + '#c-' + tripId + '-' + invite, inp = el('input'); inp.type = 'text'; inp.readOnly = true; inp.value = url; inp.id = 'clink'; inp.setAttribute('aria-label', 'Link de convite'); s.appendChild(inp);
+      s.appendChild(btn('Copiar link de convite', 'small primary', function () { inp.select(); if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { toast('Convite copiado.'); }, function () { toast('Selecione o link e copie.'); }); }));
+      s.appendChild(el('p', 'muted', 'Quem abrir o link entra com a própria conta do Google e passa a ver e editar esta viagem.')); }
+    else s.appendChild(el('p', 'muted', 'Carregando o convite…'));
+    if (!members) s.appendChild(btn('Ver quem participa', 'small', function () { fbRef.child('members').once('value').then(function (x) { var v = x.val() || {}; members = Object.keys(v).map(function (k) { return (v[k].name || v[k].email || 'Sem nome') + (v[k].role === 'owner' ? ' (criou a viagem)' : ''); }); render(false); }).catch(function () { toast('Não foi possível carregar.'); }); }));
+    else members.forEach(function (m) { s.appendChild(el('p', '', m)); });
+    root.appendChild(s);
+  }
+  var n = el('div', 'card'); n.appendChild(el('h2', '', 'Nova viagem'));
+  var ti = el('input'); ti.type = 'text'; ti.id = 'novonome'; ti.placeholder = 'Nome da viagem (ex.: Nordeste em julho)'; ti.maxLength = 60; ti.setAttribute('aria-label', 'Nome da viagem'); n.appendChild(ti);
+  var rr = el('div', 'row');
+  rr.appendChild(btn('Criar viagem vazia', 'small primary', function () { var t = ti.value.trim(); if (t.length < 3) { toast('Dê um nome para a viagem.'); return; } createTrip(t, emptyTrip(t)); }));
+  rr.appendChild(btn('Criar cópia da viagem aberta', 'small', function () { var t = ti.value.trim(); if (t.length < 3) { toast('Dê um nome para a viagem.'); return; } createTrip(t, S); }));
+  n.appendChild(rr);
+  n.appendChild(el('p', 'muted', 'Depois de criar, use Criar roteiro com IA, na aba Ajuda, para preencher a viagem com o destino novo. A viagem aberta antes continua guardada em Minhas viagens.'));
+  root.appendChild(n);
+}
 function groupCard(root) {
   var c = el('div', 'card'); c.appendChild(el('h2', '', 'Roteiro do grupo'));
   if (!window.FB) { c.appendChild(el('p', 'muted', 'A edição em grupo ainda não foi ligada neste site. Por enquanto, use copiar e colar os dados, mais abaixo.')); root.appendChild(c); return; }
+  if (tripId) c.appendChild(el('p', '', 'Esta viagem está na sua conta. Convites e a lista de viagens ficam na aba Viagens.'));
   if (group) {
     c.appendChild(el('p', '', 'Você está no roteiro do grupo. Tudo que alterar aqui aparece para quem abrir o mesmo link, e o que os outros alterarem aparece para você.'));
     var url = location.origin + location.pathname + '#g-' + group, inp = el('input'); inp.type = 'text'; inp.readOnly = true; inp.value = url; inp.id = 'glink'; inp.setAttribute('aria-label', 'Link do grupo'); c.appendChild(inp);
@@ -200,7 +273,9 @@ function groupCard(root) {
     r.appendChild(btn('Sair do grupo neste aparelho', 'small', function () { leaveGroup(); render(false); toast('Você saiu do grupo. Suas alterações voltam a ficar só neste aparelho.'); }));
     c.appendChild(r);
     c.appendChild(el('p', 'muted', 'Quem tiver este link pode ver e alterar o roteiro. Se duas pessoas alterarem ao mesmo tempo, vale a última alteração enviada.'));
-    var nw = el('div', 'row'); nw.appendChild(el('span', 'label', 'Seu nome')); var ni = el('input'); ni.type = 'text'; ni.id = 'meunome'; ni.maxLength = 30; ni.value = myName(); ni.style.flex = '1'; ni.style.width = 'auto'; ni.setAttribute('aria-label', 'Seu nome'); ni.addEventListener('change', function () { var v = ni.value.trim(); if (v) { try { localStorage.setItem(KEY + '-nome', v); } catch (e) {} toast('Nome salvo.'); } }); nw.appendChild(ni); c.appendChild(nw);
+  }
+  if (fbRef) {
+    if (!user) { var nw = el('div', 'row'); nw.appendChild(el('span', 'label', 'Seu nome')); var ni = el('input'); ni.type = 'text'; ni.id = 'meunome'; ni.maxLength = 30; ni.value = myName(); ni.style.flex = '1'; ni.style.width = 'auto'; ni.setAttribute('aria-label', 'Seu nome'); ni.addEventListener('change', function () { var v = ni.value.trim(); if (v) { try { localStorage.setItem(KEY + '-nome', v); } catch (e) {} toast('Nome salvo.'); } }); nw.appendChild(ni); c.appendChild(nw); }
     if (lastT) c.appendChild(el('p', '', 'Última alteração: ' + (lastWho || 'sem nome') + ', em ' + fdate(lastT) + '.'));
     c.appendChild(el('h3', '', 'Versões guardadas'));
     c.appendChild(el('p', 'muted', 'O site guarda as últimas 30 versões do roteiro do grupo, com quem alterou. Dá para voltar a qualquer uma.'));
@@ -211,6 +286,8 @@ function groupCard(root) {
       rw.appendChild(btn('Voltar a esta', 'small', function () { if (!sure('Voltar o roteiro do grupo para a versão de ' + fdate(x.t) + ' (' + (x.who || 'sem nome') + ')? A versão atual continua guardada na lista.')) return; fbRef.child('hist/' + x.k).once('value').then(function (s) { var o = JSON.parse(s.val()); if (!o.stops || !o.places) throw 0; lastSnap = 0; S = o; if (!S.stays) S.stays = {}; sel = null; dayKey = ''; routeInfo = null; save(); render(true); toast('Versão restaurada.'); }).catch(function () { toast('Não foi possível restaurar esta versão.'); }); }));
       c.appendChild(rw);
     });
+  } else if (accounts) {
+    c.appendChild(el('p', '', 'Nenhuma viagem compartilhada aberta neste aparelho. Entre na aba Viagens para abrir ou criar uma.'));
   } else {
     c.appendChild(el('p', '', 'Crie um link para o grupo. O roteiro que está neste aparelho vira o roteiro de todos, e cada alteração passa a aparecer para quem abrir o link.'));
     c.appendChild(btn('Criar link do grupo', 'primary', function () { joinGroup(newCode(), true); render(false); toast('Grupo criado. Copie o link e mande para quem vai viajar.'); }));
@@ -277,7 +354,7 @@ function renderChips() {
     c.appendChild(btn(s.name, area === s.id ? 'on' : '', function () { area = s.id; sel = null; dayKey = ''; routeInfo = null; found = null; render(true); }));
   });
   var t = document.getElementById('tabs'); t.textContent = '';
-  [['ponto', 'Pontos'], ['dia', 'Rota do dia'], ['roteiro', 'Dia a dia'], ['mais', 'Ajuda']].forEach(function (x) {
+  [['ponto', 'Pontos'], ['dia', 'Rota'], ['roteiro', 'Dia a dia'], ['viagens', 'Viagens'], ['mais', 'Ajuda']].forEach(function (x) {
     t.appendChild(btn(x[1], tab === x[0] ? 'on' : '', function () { tab = x[0]; routeInfo = null; render(false); }));
   });
 }
@@ -335,7 +412,7 @@ function panelPonto(root) {
   var r2 = el('div', 'row');
   r2.appendChild(btn(editing ? 'Concluir edição' : 'Editar', 'small', function () { editing = !editing; render(false); if (editing) toast('Edite os textos. Para corrigir a posição, arraste o marcador escuro no mapa.'); }));
   r2.appendChild(btn('Voltar à lista', 'small', function () { sel = null; editing = false; routeInfo = null; render(false); }));
-  r2.appendChild(btn('Remover ponto', 'small', function () { if (!sure('Remover "' + p.name + '"? Ele sai também das rotas dos dias' + (group ? ', para todo o grupo.' : '.'))) return; S.places.splice(S.places.indexOf(p), 1); S.stops.forEach(function (s) { s.days.forEach(function (d) { if (d.route) d.route = d.route.filter(function (x) { return x !== p.id; }); }); }); sel = null; editing = false; save(); render(false); }));
+  r2.appendChild(btn('Remover ponto', 'small', function () { if (!sure('Remover "' + p.name + '"? Ele sai também das rotas dos dias' + (fbRef ? ', para todo o grupo.' : '.'))) return; S.places.splice(S.places.indexOf(p), 1); S.stops.forEach(function (s) { s.days.forEach(function (d) { if (d.route) d.route = d.route.filter(function (x) { return x !== p.id; }); }); }); sel = null; editing = false; save(); render(false); }));
   c.appendChild(r2); root.appendChild(c);
 }
 function showTrip(st, p, m) { mode = m; toast('Calculando o trajeto…'); osrm([st, p], m).then(function (r) { routeInfo = r; routeFor = p.id; render(false); if (r.line.length > 1) map.fitBounds(L.latLngBounds(r.line).pad(0.2)); }); }
@@ -413,8 +490,8 @@ function panelMais(root) {
   var ta = el('textarea'); ta.rows = 4; ta.id = 'dados'; ta.setAttribute('aria-label', 'Dados do roteiro'); ta.placeholder = 'Cole aqui os dados recebidos'; c.appendChild(ta);
   var r = el('div', 'row');
   r.appendChild(btn('Copiar meus dados', 'small', function () { var t = JSON.stringify(S); ta.value = t; ta.select(); if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toast('Dados copiados.'); }, function () { toast('Selecione o texto do campo e copie.'); }); }));
-  r.appendChild(btn('Carregar dados colados', 'small', function () { try { var o = JSON.parse(ta.value); if (!o.stops || !o.places) throw 0; if (!sure('Substituir o roteiro atual pelos dados colados' + (group ? ', para todo o grupo?' : '?'))) return; S = o; if (!S.stays) S.stays = {}; save(); sel = null; dayKey = ''; routeInfo = null; render(true); toast('Dados carregados.'); } catch (e) { toast('O texto colado não é um roteiro válido.'); } }));
-  r.appendChild(btn('Voltar ao roteiro original', 'small', function () { if (!sure('Voltar ao roteiro original da Tailândia e Vietnã? Todas as alterações serão apagadas' + (group ? ', para todo o grupo.' : ' neste aparelho.'))) return; S = JSON.parse(JSON.stringify(BASE)); save(); sel = null; dayKey = ''; routeInfo = null; render(true); toast('Roteiro original restaurado.'); }));
+  r.appendChild(btn('Carregar dados colados', 'small', function () { try { var o = JSON.parse(ta.value); if (!o.stops || !o.places) throw 0; if (!sure('Substituir o roteiro atual pelos dados colados' + (fbRef ? ', para todo o grupo?' : '?'))) return; S = o; if (!S.stays) S.stays = {}; save(); sel = null; dayKey = ''; routeInfo = null; render(true); toast('Dados carregados.'); } catch (e) { toast('O texto colado não é um roteiro válido.'); } }));
+  r.appendChild(btn('Voltar ao roteiro original', 'small', function () { if (!sure('Voltar ao roteiro original da Tailândia e Vietnã? Todas as alterações serão apagadas' + (fbRef ? ', para todo o grupo.' : ' neste aparelho.'))) return; S = JSON.parse(JSON.stringify(BASE)); save(); sel = null; dayKey = ''; routeInfo = null; render(true); toast('Roteiro original restaurado.'); }));
   c.appendChild(r); root.appendChild(c);
   var c2 = el('div', 'card'); c2.appendChild(el('h2', '', 'Antes de viajar')); (S.alerts || []).concat(S.docs || []).forEach(function (a) { c2.appendChild(el('p', '', a.x)); }); root.appendChild(c2);
   var c3 = el('div', 'card'); c3.appendChild(el('h2', '', 'Voos internos a comprar')); (S.flights || []).forEach(function (f) { var lab = el('label', 'row'); var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!f.done; cb.addEventListener('change', function () { f.done = cb.checked; save(); }); lab.appendChild(cb); lab.appendChild(el('span', '', f.date + ' · ' + f.route + ' · ' + f.time + ' · ' + f.price)); c3.appendChild(lab); }); root.appendChild(c3);
@@ -426,7 +503,7 @@ function render(fit) {
   var tt = S.title || 'Roteiro de viagem'; document.getElementById('ttl').textContent = tt; document.title = tt;
   renderChips();
   var root = document.getElementById('panel'); root.textContent = '';
-  if (tab === 'ponto') panelPonto(root); else if (tab === 'dia') panelDia(root); else if (tab === 'roteiro') panelRoteiro(root); else panelMais(root);
+  if (tab === 'ponto') panelPonto(root); else if (tab === 'dia') panelDia(root); else if (tab === 'roteiro') panelRoteiro(root); else if (tab === 'viagens') panelViagens(root); else panelMais(root);
   drawMap(fit);
 }
 
@@ -476,7 +553,17 @@ function start(base) {
   fetch('firebase-config.json').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (cfg) {
     if (!cfg || !cfg.databaseURL || !window.firebase) return;
     window.firebase.initializeApp(cfg); window.FB = window.firebase.database();
-    var code = groupCode(); if (code) joinGroup(code, false);
+    var mi = location.hash.match(/^#c-([a-z0-9]{16})-([a-z0-9]{16})$/); if (mi) { pendingInv = { trip: mi[1], code: mi[2] }; history.replaceState(null, '', location.pathname + location.search); tab = 'viagens'; }
+    var code = mi ? '' : groupCode(); if (code) joinGroup(code, false);
+    if (cfg.apiKey && window.firebase.auth) {
+      accounts = true; auth = window.firebase.auth();
+      auth.onAuthStateChanged(function (u) {
+        user = u || null;
+        if (user) { loadTrips(); if (pendingInv) acceptInvite(); else if (!fbRef) { var last = ''; try { last = localStorage.getItem(KEY + '-trip') || ''; } catch (e) {} if (last) openTrip(last); } }
+        else { myTrips = null; if (tripId) leaveGroup(); }
+        render(false);
+      });
+    }
     if (tab === 'mais') render(false);
   }).catch(function () {});
 }
