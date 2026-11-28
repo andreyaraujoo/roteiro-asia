@@ -315,6 +315,9 @@ function loginMsg(e) {
 function loginBtn() {
   var w = el('div', 'col');
   w.appendChild(btn('Entrar com Google', 'primary big', function () { loginErr = ''; auth.signInWithPopup(new window.firebase.auth.GoogleAuthProvider()).catch(function (e) { loginErr = loginMsg(e); toast(loginErr); render(false); }); }));
+  var ua = navigator.userAgent || '', inApp = /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|TikTok|Snapchat|; wv\)/.test(ua);
+  if (inApp) w.appendChild(el('p', 'care', 'Você abriu o site por dentro de um aplicativo, e o Google não deixa entrar por aqui. Toque no menu (os três pontos) e escolha abrir no navegador: Safari no iPhone, Chrome no Android.'));
+  else if (/iPhone|iPad|iPod/.test(ua) && !loginErr) w.appendChild(el('p', 'muted', 'No iPhone, o login do Google abre em outra aba do Safari. Escolha a conta e espere: a aba fecha sozinha e você volta para cá já dentro do site.'));
   if (loginErr) w.appendChild(el('p', 'care', loginErr));
   var d = el('details'), b = el('div'), ol = el('ol', 'how'); d.open = !!loginErr; d.appendChild(el('summary', '', 'Não conseguiu entrar?'));
   ['Abra o site em uma aba normal. Em aba anônima ou secreta o login do Google costuma ser bloqueado.', 'Se abriu o link por dentro do WhatsApp ou de outro aplicativo, toque no menu e escolha abrir no navegador.', 'Toque em Entrar com Google e escolha a conta até o fim, sem fechar a janela que aparece.', 'Se aparecer aviso de pop-up bloqueado, permita pop-ups para este site e tente de novo.', 'Continuou sem entrar? Abra o mesmo link no Chrome.', 'Se ainda falhar, mande um print desta tela para quem te convidou. O motivo aparece logo abaixo do botão.'].forEach(function (x) { ol.appendChild(el('li', '', x)); });
