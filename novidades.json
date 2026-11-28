@@ -1,0 +1,34 @@
+[
+  {
+    "id": "2026-11-28-passaporte",
+    "d": "28/11/2026",
+    "t": "Mapa e passaporte de viagens",
+    "o": "Uma visão de Minhas viagens em mapa-múndi. Ela marca as viagens que você já fez, as próximas e as que ainda quer fazer, e resume tudo num passaporte com os países visitados em carimbos.",
+    "c": ["Em Viagens, toque em Mapa e passaporte.", "Toque em uma marca do mapa para ver a viagem e dizer se ela é Já fiz, Próxima ou Quero fazer.", "Em Marcar um lugar, busque uma cidade ou país para incluir viagens antigas ou lugares que quer conhecer."],
+    "go": "mapa"
+  },
+  {
+    "id": "2026-11-28-ideias",
+    "d": "28/11/2026",
+    "t": "Ideias e pedidos",
+    "o": "Um lugar dentro do site para pedir melhorias e contar o que está atrapalhando. Cada pedido fica numa lista, com a situação, e vai sendo construído.",
+    "c": ["Em Viagens, toque em Ideias e pedidos.", "Escreva o que você quer e toque em Enviar pedido.", "Acompanhe a situação do pedido e veja o que já está na fila e o que já foi entregue."],
+    "go": "ideias"
+  },
+  {
+    "id": "2026-11-28-nova-viagem",
+    "d": "28/11/2026",
+    "t": "Nova viagem com roteiro feito por IA",
+    "o": "Você cria uma viagem nova em três passos. O site monta um pedido pronto, você leva para a IA que já usa e cola a resposta aqui. Vale para quem já comprou as passagens e para quem ainda vai comprar.",
+    "c": ["Em Viagens, toque em Nova viagem.", "Conte para onde vai. Se já tem as passagens, anexe o print ou o PDF na conversa com a IA.", "Copie o pedido, cole na IA e traga a resposta. O site confere e cria a viagem, sem mexer nas outras."],
+    "go": "nova"
+  },
+  {
+    "id": "2026-11-28-ruas",
+    "d": "28/11/2026",
+    "t": "Mapa com nomes de ruas em inglês",
+    "o": "As ruas menores apareciam só no idioma local. Agora o mapa mostra o nome em inglês de cada rua.",
+    "c": ["Abra o Mapa e aproxime até ver as ruas.", "Para voltar aos nomes locais, use o botão de camadas no canto do mapa."],
+    "go": "ponto"
+  }
+]

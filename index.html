@@ -507,6 +507,33 @@ function loadReqs() {
   window.FB.ref('pedidos').limitToLast(200).once('value').then(function (s) { var v = s.val() || {}; reqErr = ''; reqs = Object.keys(v).map(function (k) { var o = v[k] || {}; return { k: k, x: String(o.x || ''), who: String(o.who || ''), uid: o.uid, t: o.t || 0, status: ST[o.status] ? o.status : 'novo' }; }).sort(function (a, b) { return b.t - a.t; }); if (tab === 'ideias') render(false); })
     .catch(function () { reqs = []; reqErr = 'Não foi possível carregar os pedidos. Se o erro continuar, falta publicar as regras novas no Firebase.'; if (tab === 'ideias') render(false); });
 }
+/* Novidades: o que cada entrega nova faz e como usar. Vem de novidades.json, atualizado a cada entrega. */
+var news = null;
+function newsSeen() { try { return localStorage.getItem(KEY + '-visto') || ''; } catch (e) { return ''; } }
+function tryNews(n) {
+  if (n.go === 'mapa') { tview = 'mapa'; try { localStorage.setItem(KEY + '-tview', tview); } catch (e) {} go('viagens'); }
+  else if (n.go === 'ideias') { reqs = null; go('ideias'); }
+  else if (n.go === 'nova') { if (user) { if (!wz) wz = newWz(); go('nova'); } else { go('viagens'); toast('Entre com Google para criar uma viagem.'); } }
+  else go('ponto');
+}
+function panelNovidades(root) {
+  var bar = el('div', 'wbar'), bk = btn('', 'ib', function () { go('viagens'); }); bk.appendChild(icon('i-back')); bk.setAttribute('aria-label', 'Voltar para Minhas viagens'); bar.appendChild(bk); bar.appendChild(el('strong', 'grow', 'Novidades')); root.appendChild(bar);
+  root.appendChild(el('h1', 'big', 'O que há de novo'));
+  root.appendChild(el('p', 'muted', 'O que cada novidade faz e como usar. Experimente e conte o que achou.'));
+  if (!news) { root.appendChild(el('p', 'muted', 'Carregando…')); return; }
+  if (!news.length) { root.appendChild(el('p', 'muted', 'Nenhuma novidade por aqui ainda.')); return; }
+  var seen = newsSeen(), fresh = true;
+  news.forEach(function (n) {
+    if (n.id === seen) fresh = false;
+    var c = el('div', 'card'), eb = el('div', 'row'); eb.appendChild(el('span', 'eyebrow', n.d)); if (fresh) eb.appendChild(el('span', 'tag stamp', 'Nova')); c.appendChild(eb);
+    c.appendChild(el('h3', '', n.t)); c.appendChild(el('p', '', n.o));
+    if (n.c.length) { c.appendChild(el('p', 'label', 'Como usar')); var ol = el('ol', 'how'); n.c.forEach(function (x) { ol.appendChild(el('li', '', x)); }); c.appendChild(ol); }
+    var r = el('div', 'row'); r.appendChild(btn('Experimentar', 'small primary', function () { tryNews(n); }));
+    r.appendChild(btn('Dar feedback', 'small', function () { try { if (!sessionStorage.getItem(KEY + '-pedido')) sessionStorage.setItem(KEY + '-pedido', 'Sobre "' + n.t + '": '); } catch (e) {} reqs = null; go('ideias'); }));
+    c.appendChild(r); root.appendChild(c);
+  });
+  try { localStorage.setItem(KEY + '-visto', news[0].id); } catch (e) {}
+}
 function panelIdeias(root) {
   var bar = el('div', 'wbar'), bk = btn('', 'ib', function () { go('viagens'); }); bk.appendChild(icon('i-back')); bk.setAttribute('aria-label', 'Voltar para Minhas viagens'); bar.appendChild(bk); bar.appendChild(el('strong', 'grow', 'Ideias e pedidos')); root.appendChild(bar);
   root.appendChild(el('h1', 'big', 'O que falta no site?'));
@@ -590,6 +617,7 @@ function panelViagens(root) {
     rr.appendChild(btn('Criar viagem vazia', 'small', function () { var t = ti.value.trim(); if (t.length < 3) { toast('Dê um nome para a viagem.'); return; } createTrip(t, emptyTrip(t)); }));
     b1.appendChild(rr); b1.appendChild(el('p', 'muted', 'A viagem aberta antes continua guardada em Minhas viagens.')); d1.appendChild(b1); root.appendChild(d1);
   }
+  var nb2 = btn('', 'trow', function () { go('novidades'); }), ng = el('span', 'grow'); ng.appendChild(el('span', 'name', 'Novidades')); ng.appendChild(el('span', 'muted', news && news.length ? news[0].t : 'O que há de novo no site e como usar.')); nb2.appendChild(ng); if (news && news.length && news[0].id !== newsSeen()) nb2.appendChild(el('span', 'tag stamp', 'Nova')); nb2.appendChild(icon('i-chev')); root.appendChild(nb2);
   var ib = btn('', 'trow', function () { reqs = null; go('ideias'); }), ig = el('span', 'grow'); ig.appendChild(el('span', 'name', 'Ideias e pedidos')); ig.appendChild(el('span', 'muted', 'Peça melhorias e veja o que já está na fila.')); ib.appendChild(ig); ib.appendChild(icon('i-chev')); root.appendChild(ib);
   var d2 = el('details'), b2 = el('div'); d2.appendChild(el('summary', '', 'Cópia manual e roteiro original'));
   b2.appendChild(el('p', 'muted', 'Para guardar o roteiro aberto ou passar a alguém fora do grupo: copie os dados aqui e cole no mesmo campo em outro aparelho.'));
@@ -698,7 +726,7 @@ function renderChips() {
   });
   var n = document.getElementById('nav'), v = view(); n.textContent = '';
   [['viagens', 'Viagens', 'i-bag'], ['ponto', 'Mapa', 'i-pin'], ['roteiro', 'Roteiro', 'i-cal'], ['prep', 'Preparação', 'i-list']].forEach(function (x) {
-    var on = v === (x[0] === 'ponto' ? 'mapa' : x[0]) || (x[0] === 'viagens' && v === 'ideias'), b = btn('', on ? 'on' : '', function () { go(x[0]); }); b.appendChild(icon(x[2])); b.appendChild(el('span', '', x[1])); if (on) b.setAttribute('aria-current', 'page'); n.appendChild(b);
+    var on = v === (x[0] === 'ponto' ? 'mapa' : x[0]) || (x[0] === 'viagens' && (v === 'ideias' || v === 'novidades')), b = btn('', on ? 'on' : '', function () { go(x[0]); }); b.appendChild(icon(x[2])); b.appendChild(el('span', '', x[1])); if (on) b.setAttribute('aria-current', 'page'); n.appendChild(b);
   });
 }
 
@@ -852,7 +880,7 @@ function render(fit) {
   renderChips();
   var root = document.getElementById('panel'); root.textContent = '';
   if (v === 'mapa') mapTop(root);
-  if (tab === 'ponto') panelPonto(root); else if (tab === 'dia') panelDia(root); else if (tab === 'roteiro') panelRoteiro(root); else if (tab === 'viagens') panelViagens(root); else if (tab === 'nova') panelNova(root); else if (tab === 'ideias') panelIdeias(root); else panelPrep(root);
+  if (tab === 'ponto') panelPonto(root); else if (tab === 'dia') panelDia(root); else if (tab === 'roteiro') panelRoteiro(root); else if (tab === 'viagens') panelViagens(root); else if (tab === 'nova') panelNova(root); else if (tab === 'ideias') panelIdeias(root); else if (tab === 'novidades') panelNovidades(root); else panelPrep(root);
   if (v !== 'mapa') { if (fit) needFit = true; lastView = v; return; }
   if (lastView !== 'mapa') { map.invalidateSize(); if (needFit) fit = true; }
   if (fit) needFit = false; lastView = v; drawMap(fit);
@@ -908,6 +936,8 @@ function start(base) {
   document.getElementById('sform').addEventListener('submit', doSearch);
   document.getElementById('conta').addEventListener('click', function () { go('viagens'); });
   try { var w = JSON.parse(localStorage.getItem(KEY + '-wz')); if (w && w.step > 1 && Date.now() - w.at < 7200000) { wz = w; tab = 'nova'; } } catch (e) {}
+  var hashNews = function (again) { if (location.hash !== '#novidades') return; tab = 'novidades'; history.replaceState(null, '', location.pathname + location.search); if (again) render(false); }; hashNews(false); window.addEventListener('hashchange', function () { hashNews(true); });
+  fetch('novidades.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (j) { news = (Array.isArray(j) ? j : []).slice(0, 30).map(function (n) { n = n || {}; return { id: String(n.id || ''), d: String(n.d || ''), t: String(n.t || ''), o: String(n.o || ''), c: (Array.isArray(n.c) ? n.c : []).map(String), go: String(n.go || '') }; }).filter(function (n) { return n.id && n.t; }); if (tab === 'novidades' || tab === 'viagens') render(false); }).catch(function () { news = []; });
   render(true);
   fetch('firebase-config.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (cfg) {
     if (!cfg || !cfg.databaseURL || !window.firebase) return;
