@@ -513,16 +513,47 @@ function loadReqs() {
 var pessoa = null, isAdmin = false, adminUid = null, siteInv = '', sitePend = '', people = null, myRole = '', wantAdmin = false;
 try { sitePend = localStorage.getItem(KEY + '-entrar') || ''; } catch (e) {}
 function who() { return (user.displayName || user.email || 'Sem nome').slice(0, 60); }
+var myInv = null, invMsg = '';
 function register() {
-  var uid = user.uid, tries = [], add = function (x) { x.name = who(); x.t = Date.now(); tries.push(x); };
-  if (isAdmin) add({}); if (sitePend) add({ code: sitePend }); if (tripId) add({ trip: tripId });
+  var uid = user.uid, P = window.FB.ref('pessoas/' + uid), base = function (x) { x.name = who(); x.t = Date.now(); return x; }, tries = [], trip = function (k) { tries.push(function () { return P.set(base({ trip: k })); }); };
+  invMsg = '';
+  if (isAdmin) tries.push(function () { return P.set(base({})); });
+  if (sitePend) {
+    var c = sitePend; tries.push(function () { return P.set(base({ code: c })); });
+    tries.push(function () { var U = window.FB.ref('convites/' + c + '/usado'); return U.once('value').then(function (s) { var u = s.val(); if (u && u.uid !== uid) { invMsg = 'Este convite já foi usado por outra pessoa. Peça um novo a quem te chamou.'; throw new Error('usado'); } return u ? null : U.set({ uid: uid, name: who() }); }).then(function () { return P.set(base({ inv: c })); }); });
+  }
+  if (tripId) trip(tripId);
   return window.FB.ref('userTrips/' + uid).once('value').then(function (s) {
-    Object.keys(s.val() || {}).filter(function (k) { return k.charAt(0) !== '_'; }).slice(0, 5).forEach(function (k) { add({ trip: k }); });
+    Object.keys(s.val() || {}).filter(function (k) { return k.charAt(0) !== '_'; }).slice(0, 5).forEach(trip);
     var i = 0; return (function next() {
       if (i >= tries.length) { pessoa = false; render(false); return; }
-      return window.FB.ref('pessoas/' + uid).set(tries[i++]).then(function () { pessoa = true; sitePend = ''; try { localStorage.removeItem(KEY + '-entrar'); } catch (e) {} render(false); }, next);
+      return tries[i++]().then(function () { pessoa = true; invMsg = ''; sitePend = ''; try { localStorage.removeItem(KEY + '-entrar'); } catch (e) {} render(false); }, next);
     })();
   });
+}
+/* Convites pessoais: cada pessoa tem 3, em /convitesDe/<uid>/<1..3>. Cada um vale para uma pessoa só (/convites/<código>/usado). */
+function loadInv() {
+  var uid = user.uid; window.FB.ref('convitesDe/' + uid).once('value').then(function (s) {
+    var v = s.val() || {}, ks = ['1', '2', '3'].filter(function (k) { return typeof v[k] === 'string'; });
+    return Promise.all(ks.map(function (k) { return window.FB.ref('convites/' + v[k] + '/usado').once('value').then(function (u) { return { n: k, code: v[k], by: u.val() ? String(u.val().name || 'alguém') : '' }; }, function () { return { n: k, code: v[k], by: '' }; }); }));
+  }).then(function (a) { myInv = a; if (tab === 'viagens') render(false); }).catch(function () { myInv = []; if (tab === 'viagens') render(false); });
+}
+function invCard(root) {
+  if (!user || pessoa !== true || adminUid === null || isAdmin) return;
+  var c = el('div', 'card'); c.appendChild(el('h3', '', 'Seus convites')); c.appendChild(el('p', 'muted', 'Você pode convidar até 3 pessoas para usar o site. Cada link vale para uma pessoa só.'));
+  if (!myInv) { loadInv(); c.appendChild(el('p', 'muted', 'Carregando…')); root.appendChild(c); return; }
+  myInv.forEach(function (x) {
+    if (x.by) { c.appendChild(el('p', '', 'Convite ' + x.n + ': usado por ' + x.by + '.')); return; }
+    var url = location.origin + location.pathname + '#entrar-' + x.code, w = el('div', 'col'), inp = el('input'); inp.type = 'text'; inp.readOnly = true; inp.value = url; inp.setAttribute('aria-label', 'Link do convite ' + x.n); w.appendChild(inp);
+    w.appendChild(btn('Copiar convite ' + x.n, 'small primary', function () { inp.select(); if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { toast('Convite copiado. Mande para uma pessoa só.'); }, function () { toast('Selecione o link e copie.'); }); })); c.appendChild(w);
+  });
+  var left = 3 - myInv.length;
+  if (left > 0) c.appendChild(btn('Criar convite (' + (left === 1 ? 'resta 1' : 'restam ' + left) + ')', myInv.some(function (x) { return !x.by; }) ? 'small' : 'small primary', function () {
+    var n = ['1', '2', '3'].filter(function (k) { return !myInv.some(function (x) { return x.n === k; }); })[0], code = newCode(), up = {}; up['convitesDe/' + user.uid + '/' + n] = code; up['convites/' + code] = { de: user.uid, n: n, t: Date.now() };
+    window.FB.ref('/').update(up).then(function () { myInv.push({ n: n, code: code, by: '' }); render(false); toast('Convite criado. Copie o link e mande para quem você quer chamar.'); }).catch(function () { toast('Não foi possível criar o convite.'); });
+  }));
+  else if (myInv.every(function (x) { return x.by; })) c.appendChild(el('p', 'muted', 'Seus 3 convites já foram usados.'));
+  root.appendChild(c);
 }
 function gateCheck() {
   if (!user || !window.FB) return; pessoa = null; var uid = user.uid;
@@ -552,8 +583,8 @@ function panelSobre(root) {
   var bar = el('div', 'wbar'), bk = btn('', 'ib', function () { go('viagens'); }); bk.appendChild(icon('i-back')); bk.setAttribute('aria-label', 'Ir para Minhas viagens'); bar.appendChild(bk); bar.appendChild(el('strong', 'grow', 'Sobre o site')); root.appendChild(bar);
   root.appendChild(el('h1', 'big', 'Planejar viagem junto, entre amigos'));
   root.appendChild(el('p', '', 'Este site é uma brincadeira de família e amigos para planejar viagens em grupo. Não é um produto, não tem anúncio e ninguém paga nada. Foi feito nas horas vagas pelo Andrey e pela Carol.'));
-  if (!user && accounts) { var c = el('div', 'card'); c.appendChild(el('p', '', sitePend ? 'Você recebeu um convite. Entre com sua conta do Google para começar.' : 'Para criar viagens é preciso um convite de quem já usa o site. Se você recebeu um link de convite, abra por ele. Se já entrou antes, é só entrar de novo.')); c.appendChild(loginBtn()); root.appendChild(c); }
-  else if (user && pessoa === false) root.appendChild(el('p', 'care', 'Você entrou, mas ainda não tem convite para o site. Peça o link de convite a quem te chamou e abra por ele.'));
+  if (!user && accounts) { var c = el('div', 'card'); c.appendChild(el('p', '', sitePend ? 'Você recebeu um convite. Entre com sua conta do Google para começar.' : 'Para criar viagens é preciso um convite de quem já usa o site. Cada pessoa pode convidar até 3 amigos. Se você recebeu um link de convite, abra por ele. Se já entrou antes, é só entrar de novo.')); c.appendChild(loginBtn()); root.appendChild(c); }
+  else if (user && pessoa === false) root.appendChild(el('p', 'care', invMsg || 'Você entrou, mas ainda não tem convite para o site. Peça o link de convite a quem te chamou e abra por ele.'));
   else if (user) root.appendChild(btn('Ir para Minhas viagens', 'primary big', function () { go('viagens'); }));
   var sec = function (t, items) { var c = el('div', 'card'); c.appendChild(el('h3', '', t)); items.forEach(function (x) { c.appendChild(el('p', '', x)); }); root.appendChild(c); };
   sec('O que dá para fazer', ['Montar o roteiro de uma viagem em um mapa, com os pontos de cada cidade, valores, dicas e cuidados.', 'Ver a rota de cada dia, com o tempo de deslocamento a pé ou de carro a partir da hospedagem.', 'Criar uma viagem nova com a ajuda da IA que você já usa: o site monta o pedido e você cola a resposta.', 'Convidar pessoas para editar a mesma viagem e ver quem alterou o quê.', 'Acompanhar suas viagens em um mapa-múndi, com um passaporte de países visitados.']);
@@ -569,6 +600,7 @@ function tryNews(n) {
   else if (n.go === 'ideias') { reqs = null; go('ideias'); }
   else if (n.go === 'nova') { if (user) { if (!wz) wz = newWz(); go('nova'); } else { go('viagens'); toast('Entre com Google para criar uma viagem.'); } }
   else if (n.go === 'sobre') go('sobre');
+  else if (n.go === 'lista') { tview = 'lista'; try { localStorage.setItem(KEY + '-tview', tview); } catch (e) {} go('viagens'); }
   else go('ponto');
 }
 function panelNovidades(root) {
@@ -645,10 +677,10 @@ function panelViagens(root) {
       g.appendChild(el('span', 'name', t.title)); if (t.t) g.appendChild(el('span', 'muted', 'Alterada em ' + fdate(t.t))); b.appendChild(g); if (open) b.appendChild(el('span', 'tag', 'Aberta')); b.appendChild(icon('i-chev')); l.appendChild(b);
     });
     root.appendChild(l);
-    if (pessoa === false) root.appendChild(el('p', 'care', 'Você entrou, mas ainda não tem convite para o site. Peça o link de convite a quem te chamou e abra por ele. Com o convite você cria viagens e envia pedidos.'));
+    if (pessoa === false) root.appendChild(el('p', 'care', invMsg || 'Você entrou, mas ainda não tem convite para o site. Peça o link de convite a quem te chamou e abra por ele. Com o convite você cria viagens e envia pedidos.'));
     else { var nb = btn('', 'primary big', function () { if (!wz) wz = newWz(); go('nova'); }); nb.appendChild(icon('i-plus')); nb.appendChild(el('span', '', 'Nova viagem')); root.appendChild(nb);
     root.appendChild(el('p', 'muted', 'Você conta para onde vai, leva um pedido pronto para a IA que já usa e cola a resposta aqui. O site monta o roteiro como uma viagem nova.')); }
-    adminCard(root);
+    adminCard(root); invCard(root);
   }
   if (user && group) {
     var g2 = el('div', 'card'); g2.appendChild(el('h3', '', 'Trazer o roteiro do grupo para as contas'));
@@ -1013,7 +1045,7 @@ function start(base) {
       auth.onAuthStateChanged(function (u) {
         user = u || null; if (user) loginErr = '';
         if (user) { gateCheck(); loadTrips(); if (pendingInv) acceptInvite(); else if (!fbRef) { var last = ''; try { last = localStorage.getItem(KEY + '-trip') || ''; } catch (e) {} if (last) openTrip(last); else if (!group && (tab === 'ponto' || tab === 'sobre') && !sitePend) tab = 'viagens'; } }
-        else { pessoa = null; isAdmin = false; adminUid = null; siteInv = ''; people = null; myRole = ''; myTrips = null; myPlaces = []; wsel = ''; reqs = null; if (tripId) leaveGroup(); }
+        else { pessoa = null; isAdmin = false; adminUid = null; siteInv = ''; people = null; myRole = ''; myInv = null; invMsg = ''; myTrips = null; myPlaces = []; wsel = ''; reqs = null; if (tripId) leaveGroup(); }
         render(false);
       });
     }

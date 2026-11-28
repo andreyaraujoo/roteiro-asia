@@ -23,7 +23,7 @@
       ".read": "auth != null && root.child('admin').val() === auth.uid",
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && (root.child('admin').val() === auth.uid || (auth.uid === $uid && (!newData.exists() || (newData.child('code').isString() && newData.child('code').val() === root.child('convite').child('codigo').val()) || (newData.child('trip').isString() && root.child('trips').child(newData.child('trip').val()).child('members').child(auth.uid).exists()))))",
+        ".write": "auth != null && (root.child('admin').val() === auth.uid || (auth.uid === $uid && (!newData.exists() || (newData.child('code').isString() && newData.child('code').val() === root.child('convite').child('codigo').val()) || (newData.child('inv').isString() && root.child('convites').child(newData.child('inv').val()).child('usado').child('uid').val() === auth.uid) || (newData.child('trip').isString() && root.child('trips').child(newData.child('trip').val()).child('members').child(auth.uid).exists()))))",
         ".validate": "newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('t').isNumber()"
       }
     },
@@ -80,6 +80,23 @@
         "status": {
           ".write": "auth != null && root.child('pessoas').child(auth.uid).exists()",
           ".validate": "newData.val() === 'novo' || newData.val() === 'fila' || newData.val() === 'fazendo' || newData.val() === 'feito'"
+        }
+      }
+    },
+    "convitesDe": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$n": {
+          ".write": "auth != null && auth.uid === $uid && root.child('pessoas').child(auth.uid).exists() && !data.exists() && ($n === '1' || $n === '2' || $n === '3') && newData.isString() && newData.val().length >= 16 && newData.val().length <= 40"
+        }
+      }
+    },
+    "convites": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('pessoas').child(auth.uid).exists() && !data.exists() && newData.child('de').val() === auth.uid && newData.child('n').isString() && newData.parent().parent().child('convitesDe').child(auth.uid).child(newData.child('n').val()).val() === $code && !newData.child('usado').exists()",
+        "usado": {
+          ".write": "auth != null && data.parent().exists() && !data.exists() && newData.child('uid').val() === auth.uid && newData.child('name').isString() && newData.child('name').val().length <= 60"
         }
       }
     }

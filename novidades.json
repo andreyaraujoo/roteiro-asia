@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-11-28-3convites",
+    "d": "28/11/2026",
+    "t": "Cada pessoa pode convidar 3 amigos",
+    "o": "Quem já usa o site ganhou 3 convites para chamar amigos. Cada link vale para uma pessoa só, e você vê quem usou cada um.",
+    "c": [
+      "Em Viagens, procure o cartão Seus convites.",
+      "Toque em Criar convite e depois em Copiar convite.",
+      "Mande o link para uma pessoa. Quando ela entrar com Google, o convite aparece como usado por ela."
+    ],
+    "go": "lista"
+  },
+  {
     "id": "2026-11-28-convite",
     "d": "28/11/2026",
     "t": "Entrada por convite e página Sobre o site",
