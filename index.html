@@ -111,6 +111,7 @@ details>div{display:flex;flex-direction:column;gap:10px;padding-bottom:12px}
 textarea.paste{border:2px dashed var(--action);min-height:150px;padding:16px;font-size:15px}
 .sum{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);padding:12px 16px;display:flex;flex-direction:column;gap:2px}
 .sum .ok{color:var(--leaf);font-weight:600;font-size:13px;letter-spacing:.04em;text-transform:uppercase}
+.sum .ok.warn{color:var(--warn)}
 .sum .name{font-family:var(--display);font-size:22px;line-height:1.2}
 ol.how{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:15px}
 .col{display:flex;flex-direction:column;gap:10px}
@@ -238,11 +239,11 @@ function looseParse(s) {
   function isKey() { var sv = i, r = false; try { str(); ws(); r = s[i] === ':'; } catch (e) {} i = sv; return r; }
   function scalar() { var m = /^(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)/.exec(s.substr(i, 40)); if (!m) throw new Error('valor'); i += m[0].length; return m[0] === 'true' ? true : m[0] === 'false' ? false : m[0] === 'null' ? null : Number(m[0]); }
   function val() { ws(); var c = s[i]; if (c === '{') return obj(); if (c === '[') return arr(); if (isQ(c)) return str(); return scalar(); }
-  function arr() { i++; var a = []; for (;;) { ws(); var c = s[i]; if (i >= n || c === '}') return a; if (c === ']') { i++; return a; } if (c === ',') { i++; continue; } if (isQ(c) && isKey()) return a; a.push(val()); } }
+  function arr() { i++; var a = []; for (;;) { ws(); var c = s[i]; if (i >= n) { looseParse.cut = true; return a; } if (c === '}') return a; if (c === ']') { i++; return a; } if (c === ',') { i++; continue; } if (isQ(c) && isKey()) return a; a.push(val()); } }
   function obj() {
     i++; var o = {};
     for (;;) {
-      ws(); var c = s[i]; if (i >= n) return o; if (c === '}') { i++; return o; } if (c === ',' || c === ']') { i++; continue; }
+      ws(); var c = s[i]; if (i >= n) { looseParse.cut = true; return o; } if (c === '}') { i++; return o; } if (c === ',' || c === ']') { i++; continue; }
       if (!isQ(c)) throw new Error('chave'); var k = str(); ws(); if (s[i] !== ':') throw new Error('dois-pontos'); i++; ws();
       c = s[i]; if (i >= n || c === '}' || c === ',' || c === ']') { o[k] = []; continue; }
       var v = val(), list = null;
@@ -254,9 +255,9 @@ function looseParse(s) {
 }
 function cleanTrip(text) {
   var a = text.indexOf('{'), b = text.lastIndexOf('}'); if (a < 0 || b <= a) throw new Error('Não encontrei um roteiro no texto colado.');
-  var o; try { o = JSON.parse(text.slice(a, b + 1)); } catch (e) { try { o = looseParse(text.slice(a, b + 1)); } catch (e2) { throw new Error('A resposta veio incompleta ou com erro de formato. Peça à IA: "reenvie o JSON dentro de um bloco de código" e copie pelo botão Copiar do bloco.'); } }
+  var o; looseParse.cut = false; try { o = JSON.parse(text.slice(a, b + 1)); } catch (e) { try { o = looseParse(text.slice(a, b + 1)); } catch (e2) { throw new Error('A resposta veio incompleta ou com erro de formato. Peça à IA: "reenvie o JSON dentro de um bloco de código" e copie pelo botão Copiar do bloco.'); } }
   var str = function (v, n) { return String(v == null ? '' : v).slice(0, n || 600); }, arr = function (v) { return Array.isArray(v) ? v : (v && (typeof v === 'object' || typeof v === 'string')) ? [v] : []; };
-  var stops = arr(o.stops).slice(0, 15), places = arr(o.places).slice(0, 150); if (!stops.length) throw new Error('O roteiro não tem nenhuma base.');
+  var stops = arr(o.stops).slice(0, 15), places = arr(o.places).slice(0, 150), cut = !!looseParse.cut, CUT = 'A resposta foi cortada antes de chegar aos pontos do mapa. Peça à IA para reenviar o roteiro completo, mais curto, e cole de novo.'; if (!stops.length) throw new Error(cut ? CUT : 'O roteiro não tem nenhuma base.');
   var sid = {}, pid = {}, T = { origem: 'ia', v: 1, title: str(o.title, 80) || 'Nova viagem', subtitle: str(o.subtitle, 300), facts: str(o.facts, 300), stays: {}, notes: [] };
   T.alerts = arr(o.alerts).slice(0, 10).map(function (x) { return { x: str(x && x.x) }; }).filter(function (x) { return x.x; });
   T.docs = arr(o.docs).slice(0, 20).map(function (x) { return { x: str(x && x.x) }; }).filter(function (x) { return x.x; });
@@ -269,23 +270,26 @@ function cleanTrip(text) {
     var id = 'i' + (T.places.length + 1); pid[str(p.id, 60)] = id;
     T.places.push({ id: id, area: ar, name: str(p.name, 90), lat: lat, lon: lon, q: str(p.q, 120), price: str(p.price), tours: str(p.tours), tips: str(p.tips), care: str(p.care), visit: Math.max(0, Math.min(600, Math.round(Number(p.visit) || 60))) });
   });
-  if (!T.places.length) throw new Error('O roteiro não tem pontos com posição válida.');
+  if (!T.places.length) throw new Error(cut ? CUT : 'O roteiro não tem pontos com posição válida.');
   T.stops = stops.map(function (s, i) {
     return { id: 'b' + (i + 1), name: str(s.name, 60) || 'Base ' + (i + 1), dates: str(s.dates, 40), nights: str(s.nights, 40), note: str(s.note),
       days: arr(s.days).slice(0, 20).map(function (d) { d = d || {}; return { title: str(d.title, 90) || 'Dia', items: arr(d.items).slice(0, 15).map(function (it) { it = it || {}; return { t: str(it.t, 8), x: str(it.x) }; }).filter(function (it) { return it.x; }), route: arr(d.route).map(function (r) { return pid[str(r, 60)]; }).filter(function (r, k, all) { var pl = r && T.places.filter(function (p) { return p.id === r; })[0]; return pl && pl.area === 'b' + (i + 1) && all.indexOf(r) === k; }) }; }) };
   });
+  var miss = []; if (cut) { T.stops.forEach(function (s) { if (!T.places.some(function (p) { return p.area === s.id; })) miss.push('pontos de ' + s.name); }); if (o.flights === undefined && !miss.length) miss.push('parte dos pontos, talvez'); [['flights', 'voos'], ['docs', 'documentos'], ['checklist', 'checklist']].forEach(function (k) { if (o[k[0]] === undefined) miss.push(k[1]); }); }
+  cleanTrip.info = { cut: cut, miss: miss };
   return T;
 }
 /* Nova viagem: o site não tem IA. Ele monta o pedido, a pessoa leva para a IA que já usa e cola a resposta aqui. */
 var wz = null;
 function newWz() { return { step: 1, bought: '', dest: '', when: '', who: 'Casal', pace: 'Ritmo moderado', flights: '', fmode: 'arquivo', copied: false, resp: '', T: null, busy: false }; }
-function wzSave() { try { var c = JSON.parse(JSON.stringify(wz)); c.T = null; c.resp = ''; c.busy = false; c.at = Date.now(); localStorage.setItem(KEY + '-wz', JSON.stringify(c)); } catch (e) {} }
+function wzSave() { try { var c = JSON.parse(JSON.stringify(wz)); c.T = null; c.resp = ''; c.busy = false; c.cut = null; c.at = Date.now(); localStorage.setItem(KEY + '-wz', JSON.stringify(c)); } catch (e) {} }
 function wzClear() { wz = null; try { localStorage.removeItem(KEY + '-wz'); } catch (e) {} }
 function fld(label, node) { var w = el('label', 'fld'); w.appendChild(el('span', 'label', label)); w.appendChild(node); return w; }
 function loginBtn() { return btn('Entrar com Google', 'primary big', function () { auth.signInWithPopup(new window.firebase.auth.GoogleAuthProvider()).catch(function (e) { toast(e && e.code === 'auth/popup-blocked' ? 'O navegador bloqueou a janela de login. Permita pop-ups para este site e tente de novo.' : 'Não foi possível entrar. Tente de novo.'); }); }); }
 function wzStep(n) { wz.step = n; wzSave(); render(false); document.getElementById('panel').scrollTop = 0; }
 function wzCreate() {
   if (!wz || !wz.T || wz.busy || !user) return; wz.busy = true; toast('Criando a viagem…');
+  if (wz.cut && !wz.T.alerts.some(function (a) { return a.x.indexOf('Roteiro incompleto') === 0; })) wz.T.alerts.unshift({ x: 'Roteiro incompleto: a resposta da IA veio cortada' + (wz.cut.length ? ' e faltou ' + wz.cut.join(', ') : '') + '. Complete depois.' });
   createTrip(wz.T.title, wz.T, function () { wzClear(); tab = 'ponto'; area = 'all'; }, function () { if (wz) wz.busy = false; });
 }
 function panelNova(root) {
@@ -342,13 +346,14 @@ function panelNova(root) {
   var out = el('div', 'col'); out.setAttribute('aria-live', 'polite');
   var check = function () {
     wz.resp = pa.value; wz.T = null; out.textContent = ''; var err = '';
-    if (wz.resp.trim()) { try { wz.T = cleanTrip(wz.resp); } catch (e) { err = e.message; } }
+    wz.cut = null; if (wz.resp.trim()) { try { wz.T = cleanTrip(wz.resp); if (cleanTrip.info.cut) wz.cut = cleanTrip.info.miss; } catch (e) { err = e.message; } }
     if (err) out.appendChild(el('p', 'care', err));
     if (wz.T) {
       var T = wz.T, nd = T.stops.reduce(function (n, s) { return n + s.days.length; }, 0), sm = el('div', 'sum');
-      sm.appendChild(el('span', 'ok', 'Roteiro conferido')); sm.appendChild(el('span', 'name', T.title)); sm.appendChild(el('span', 'muted', pl(T.stops.length, 'base', 'bases') + ' · ' + pl(nd, 'dia', 'dias') + ' · ' + pl(T.places.length, 'ponto', 'pontos') + ' no mapa')); out.appendChild(sm);
+      sm.appendChild(el('span', wz.cut ? 'ok warn' : 'ok', wz.cut ? 'Roteiro incompleto' : 'Roteiro conferido')); sm.appendChild(el('span', 'name', T.title)); sm.appendChild(el('span', 'muted', pl(T.stops.length, 'base', 'bases') + ' · ' + pl(nd, 'dia', 'dias') + ' · ' + pl(T.places.length, 'ponto', 'pontos') + ' no mapa')); out.appendChild(sm);
+      if (wz.cut) out.appendChild(el('p', 'care', 'A resposta da IA parece ter sido cortada antes do fim.' + (wz.cut.length ? ' Faltou: ' + wz.cut.join(', ') + '.' : '') + ' Você pode seguir com o que veio e completar depois, ou pedir à IA "reenvie o roteiro completo, mais curto" e colar de novo.'));
       out.appendChild(el('p', 'muted', 'Vira uma viagem nova em Minhas viagens. As outras viagens não mudam. Posições e valores vêm aproximados e podem ser corrigidos depois.'));
-      if (user) out.appendChild(btn('Criar esta viagem', 'primary big', wzCreate));
+      if (user) out.appendChild(btn(wz.cut ? 'Seguir com o que veio' : 'Criar esta viagem', 'primary big', wzCreate));
       else if (accounts) { out.appendChild(el('p', 'note', 'Para guardar a viagem nova, entre com sua conta do Google. O que você colou continua aqui.')); out.appendChild(loginBtn()); }
       else out.appendChild(el('p', 'care', 'As contas não estão ligadas neste site, então não dá para guardar uma viagem nova agora.'));
     }
