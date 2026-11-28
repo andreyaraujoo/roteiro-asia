@@ -1,5 +1,31 @@
 [
   {
+    "id": "2026-11-28-despesas",
+    "d": "28/11/2026",
+    "t": "Dividir despesas da viagem",
+    "o": "Um controle de quem pagou o quê e quem deve a quem, entre as pessoas da viagem. Cada despesa entra na moeda em que foi paga e os saldos saem em reais.",
+    "c": [
+      "Ligue os custos em Preparação e abra a aba Custos.",
+      "Toque em Despesas e depois em Lançar despesa.",
+      "Diga o que foi, o valor, quem pagou e como dividir: igual entre todos, só entre alguns ou por partes.",
+      "Em Quem deve a quem, veja os saldos e toque em Registrar que foi pago quando alguém acertar."
+    ],
+    "go": "prep"
+  },
+  {
+    "id": "2026-11-28-gerenciar",
+    "d": "28/11/2026",
+    "t": "Renomear, sair e excluir viagem",
+    "o": "Dá para mudar o nome da viagem, sair de uma viagem em que você foi convidado e, se foi você quem criou, mandar a viagem para a lixeira. Da lixeira ela pode ser restaurada ou apagada de vez.",
+    "c": [
+      "Abra a viagem e vá em Viagens.",
+      "No cartão Gerenciar esta viagem, troque o nome e toque em Salvar nome.",
+      "No mesmo cartão ficam Sair desta viagem ou Mandar para a lixeira.",
+      "A Lixeira aparece em Viagens só para quem criou a viagem."
+    ],
+    "go": "lista"
+  },
+  {
     "id": "2026-11-28-custos-previstos",
     "d": "28/11/2026",
     "t": "Custos previstos da viagem",

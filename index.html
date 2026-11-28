@@ -201,7 +201,7 @@ function joinGroup(code, seed) {
 }
 function openTrip(id) {
   if (!window.FB || !user || !id) return;
-  tripId = id; group = ''; invite = ''; members = null; try { localStorage.setItem(KEY + '-trip', id); localStorage.removeItem(KEY + '-grupo'); } catch (e) {} if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  tripId = id; group = ''; invite = ''; members = null; exp = null; pays = null; tpeople = null; eedit = ''; ef = null; try { localStorage.setItem(KEY + '-trip', id); localStorage.removeItem(KEY + '-grupo'); } catch (e) {} if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   connect('trips/' + id, false);
   myRole = ''; window.FB.ref('trips/' + id + '/members/' + user.uid + '/role').once('value').then(function (s) { if (tripId === id) { myRole = s.val() || ''; if (tab === 'viagens') render(false); } }).catch(function () {});
   window.FB.ref('trips/' + id + '/invite').once('value').then(function (s) { if (tripId === id) { invite = s.val() || ''; if (tab === 'viagens') render(false); } }).catch(function () {});
@@ -226,7 +226,7 @@ function connect(path, seed) {
   }, function () { groupState = 'erro'; if (fbRef === ref) { fbRef = null; if (tripId) { tripId = ''; try { localStorage.removeItem(KEY + '-trip'); } catch (e) {} } render(false); } toast('Sem acesso a este roteiro. Peça um novo convite.'); });
 }
 document.addEventListener('focusout', function () { setTimeout(function () { if (pendingRemote) { var ae = document.activeElement; if (!(ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT'))) { var v = pendingRemote; pendingRemote = null; if (v.t > lastT) applyRemote(v); } } }, 300); });
-function leaveGroup() { if (fbRef) fbRef.child('t').off(); fbRef = null; group = ''; tripId = ''; invite = ''; members = null; groupState = 'off'; try { localStorage.removeItem(KEY + '-grupo'); localStorage.removeItem(KEY + '-trip'); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
+function leaveGroup() { exp = null; pays = null; tpeople = null; eedit = ''; ef = null; if (fbRef) fbRef.child('t').off(); fbRef = null; group = ''; tripId = ''; invite = ''; members = null; groupState = 'off'; try { localStorage.removeItem(KEY + '-grupo'); localStorage.removeItem(KEY + '-trip'); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
 /* Roteiro criado por IA: o site gera o pedido, a pessoa cola a resposta e o site confere antes de usar. */
 var BUD = { eco: ['Econômica', 'Gastar o mínimo: hospedagem simples e bem localizada, transporte público, comida de rua e de mercado, passeios gratuitos ou baratos.'], med: ['Intermediária', 'Conforto sem exagero: hotéis de categoria média, bons restaurantes locais, alguns passeios pagos e transporte por aplicativo quando compensar.'], lux: ['Luxo', 'O melhor de cada lugar: hotéis de alto padrão, restaurantes renomados, passeios privativos e traslados com motorista.'] };
 function aiPrompt(dest, when, who, pace, flights, file, bud, n) {
@@ -440,12 +440,21 @@ function loadTrips() {
     var v = s.val() || {}, pl = v._lugares || {};
     myTrips = Object.keys(v).filter(function (k) { return k.charAt(0) !== '_'; }).map(function (k) { var o = v[k] || {}; return { id: k, title: o.title || 'Viagem', t: o.t || 0, pts: Array.isArray(o.pts) ? o.pts : null, cc: Array.isArray(o.cc) ? o.cc : null, st: WST[o.st] ? o.st : 'prox' }; }).sort(function (a, b) { return b.t - a.t; });
     myPlaces = Object.keys(pl).map(function (k) { var o = pl[k] || {}; return { k: k, name: String(o.name || 'Lugar').slice(0, 80), lat: Number(o.lat), lon: Number(o.lon), cc: /^[A-Z]{2}$/.test(o.cc || '') ? o.cc : '', st: o.st === 'feita' ? 'feita' : 'quero' }; }).filter(function (p) { return isFinite(p.lat) && isFinite(p.lon); });
+    myTrips.slice(0, 30).forEach(function (t) {
+      var R = window.FB.ref('trips/' + t.id);
+      Promise.all([R.child('title').once('value'), R.child('apagada').once('value'), R.child('members/' + user.uid + '/role').once('value')]).then(function (a) {
+        var nt = a[0].val(), was = t.gone; t.role = a[2].val() || ''; t.gone = !!a[1].val(); t.dead = !t.role;
+        if (typeof nt === 'string' && nt && nt !== t.title) { t.title = nt; window.FB.ref('userTrips/' + user.uid + '/' + t.id + '/title').set(nt).catch(function () {}); }
+        if (t.gone && tripId === t.id) { leaveGroup(); toast('A viagem aberta foi para a lixeira.'); }
+        if (tab === 'viagens' && (t.gone || t.dead || was !== t.gone || nt !== undefined)) render(false);
+      }).catch(function (e) { if (/permission/i.test(String((e && (e.code || e.message)) || ''))) { t.dead = true; if (tab === 'viagens') render(false); } });
+    });
     myTrips.filter(function (t) { return !t.pts; }).slice(0, 10).forEach(function (t) { window.FB.ref('trips/' + t.id + '/json').once('value').then(function (j) { var o = JSON.parse(j.val()); if (o && o.stops && o.places) indexTrip(t.id, o); }).catch(function () {}); });
     if (tab === 'viagens') render(false);
   }).catch(function () { myTrips = []; });
 }
 function worldItems() {
-  var a = []; (myTrips || []).forEach(function (t) { if (t.pts && t.pts.length) a.push({ id: t.id, kind: 'trip', title: t.title, pts: t.pts, cc: t.cc || [], st: t.st }); });
+  var a = []; (myTrips || []).forEach(function (t) { if (t.pts && t.pts.length && !t.gone && !t.dead) a.push({ id: t.id, kind: 'trip', title: t.title, pts: t.pts, cc: t.cc || [], st: t.st }); });
   if (!tripId && S && S.places.length) { var pts = tripPts(S), key = JSON.stringify(pts); if (pts.length) { if (!ccCache[key] && worldItems.asked !== key) { worldItems.asked = key; ccOf(pts, function () { if (tab === 'viagens' && tview === 'mapa') render(false); }); } a.push({ id: '_local', kind: 'local', title: S.title || 'Roteiro aberto', pts: pts, cc: ccCache[key] || [], st: 'prox' }); } }
   myPlaces.forEach(function (p) { a.push({ id: p.k, kind: 'place', title: p.name, pts: [[p.lat, p.lon]], cc: p.cc ? [p.cc] : [], st: p.st }); });
   return a;
@@ -687,8 +696,8 @@ function panelViagens(root) {
     var who = el('div', 'row'); who.appendChild(el('span', 'muted grow', (user.displayName || 'Você') + (user.email ? ' · ' + user.email : ''))); who.appendChild(btn('Sair', 'small danger', function () { leaveGroup(); auth.signOut(); })); root.appendChild(who);
     var l = el('div');
     if (!myTrips) l.appendChild(el('p', 'muted', 'Carregando…'));
-    else if (!myTrips.length) l.appendChild(el('p', 'muted', 'Você ainda não tem viagens na conta. Crie a primeira abaixo ou abra um link de convite.'));
-    else myTrips.forEach(function (t) {
+    else if (!myTrips.filter(function (t) { return !t.gone && !t.dead; }).length) l.appendChild(el('p', 'muted', 'Você ainda não tem viagens na conta. Crie a primeira abaixo ou abra um link de convite.'));
+    else myTrips.filter(function (t) { return !t.gone && !t.dead; }).forEach(function (t) {
       var open = t.id === tripId, b = btn('', 'trow', function () { if (!open) { openTrip(t.id); area = 'all'; sel = null; dayKey = ''; } go('ponto'); }), g = el('span', 'grow');
       g.appendChild(el('span', 'name', t.title)); if (t.t) g.appendChild(el('span', 'muted', 'Alterada em ' + fdate(t.t))); b.appendChild(g); if (open) b.appendChild(el('span', 'tag', 'Aberta')); b.appendChild(icon('i-chev')); l.appendChild(b);
     });
@@ -696,7 +705,7 @@ function panelViagens(root) {
     if (pessoa === false) root.appendChild(el('p', 'care', invMsg || 'Você entrou, mas ainda não tem convite para o site. Peça o link de convite a quem te chamou e abra por ele. Com o convite você cria viagens e envia pedidos.'));
     else { var nb = btn('', 'primary big', function () { if (!wz) wz = newWz(); go('nova'); }); nb.appendChild(icon('i-plus')); nb.appendChild(el('span', '', 'Nova viagem')); root.appendChild(nb);
     root.appendChild(el('p', 'muted', 'Você conta para onde vai, leva um pedido pronto para a IA que já usa e cola a resposta aqui. O site monta o roteiro como uma viagem nova.')); }
-    adminCard(root); invCard(root);
+    trashCard(root); adminCard(root); invCard(root);
   }
   if (user && group) {
     var g2 = el('div', 'card'); g2.appendChild(el('h3', '', 'Trazer o roteiro do grupo para as contas'));
@@ -714,6 +723,7 @@ function panelViagens(root) {
     if (!members) s.appendChild(btn('Ver quem participa', 'small', function () { fbRef.child('members').once('value').then(function (x) { var v = x.val() || {}; members = Object.keys(v).map(function (k) { return { uid: k, role: v[k].role, label: (v[k].name || v[k].email || 'Sem nome') + (v[k].role === 'owner' ? ' (criou a viagem)' : '') }; }); render(false); }).catch(function () { toast('Não foi possível carregar.'); }); }));
     else members.forEach(function (m) { var w = el('div', 'row'); w.appendChild(el('span', 'grow', m.label)); if (myRole === 'owner' && m.role !== 'owner' && m.uid !== user.uid) w.appendChild(btn('Tirar da viagem', 'small danger', function () { if (!sure('Tirar ' + m.label + ' desta viagem? Troque também o link de convite, senão a pessoa consegue voltar.')) return; fbRef.child('members/' + m.uid).remove().then(function () { members = members.filter(function (x) { return x.uid !== m.uid; }); render(false); }).catch(function () { toast('Não foi possível tirar.'); }); })); s.appendChild(w); });
     root.appendChild(s);
+    manageCard(root);
   }
   if (fbRef || !accounts) groupCard(root);
   if (user && pessoa !== false) {
@@ -963,7 +973,7 @@ function panelRoteiro(root) {
 /* Custos previstos (módulo opcional, ligado por viagem em S.custosOn). Cada valor guarda a origem (estimativa da IA ou informado por alguém) e a fonte.
    Ficam em S.custos; a cotação para real em S.cambio; o número de viajantes em S.viajantes. */
 var CT = { passagem: 'Passagens', estadia: 'Estadia', passeio: 'Passeios', alimentacao: 'Alimentação', transporte: 'Transporte no destino', outro: 'Outros' }, cedit = '', cprompt = false, rateBusy = false;
-function money(v, m) { try { return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: m, maximumFractionDigits: v >= 100 ? 0 : 2 }).format(v); } catch (e) { return m + ' ' + Math.round(v * 100) / 100; } }
+function money(v, m, exact) { try { return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: m, maximumFractionDigits: v >= 100 && !exact ? 0 : 2 }).format(v); } catch (e) { return m + ' ' + Math.round(v * 100) / 100; } }
 function cleanCosts(list, origem) {
   return (Array.isArray(list) ? list : (list && typeof list === 'object' ? [list] : [])).slice(0, 80).map(function (c, i) {
     c = c || {}; var v = Number(String(c.v == null ? '' : c.v).replace(/[^0-9.,-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')), m = String(c.m || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
@@ -1012,6 +1022,8 @@ function costForm(c, isNew) {
 }
 function panelCustos(root) {
   root.appendChild(el('h1', 'big', 'Custos')); root.appendChild(el('p', 'muted', S.title || 'Roteiro de viagem'));
+  var cs = el('div', 'seg'); [['previsto', 'Previsto'], ['despesas', 'Despesas']].forEach(function (x) { var b = btn(x[1], cview === x[0] ? 'on' : '', function () { cview = x[0]; cedit = ''; eedit = ''; ef = null; render(false); }); b.setAttribute('aria-pressed', cview === x[0] ? 'true' : 'false'); cs.appendChild(b); }); root.appendChild(cs);
+  if (cview === 'despesas') { panelDespesas(root); return; }
   var list = S.custos || [], n = Math.max(1, S.viajantes || 1), total = 0, semCot = [];
   list.forEach(function (c) { if (rateOf(c.m)) total += costBRL(c); else if (semCot.indexOf(c.m) < 0) semCot.push(c.m); });
   if (semCot.length) loadRates(false);
@@ -1058,8 +1070,114 @@ function panelCustos(root) {
     S.custos = (S.custos || []).filter(function (c) { return c.origem !== 'ia'; }).concat(novos); cprompt = false; save(); loadRates(false); render(false); toast(novos.length + ' custos incluídos como estimativa da IA.');
   }));
   d.appendChild(b2); root.appendChild(d);
-  root.appendChild(el('p', 'muted', 'A divisão das despesas entre as pessoas (quem pagou, quem deve) é a próxima etapa deste módulo.'));
   var off = el('details'), ob = el('div'); off.appendChild(el('summary', '', 'Desligar os custos nesta viagem')); ob.appendChild(el('p', 'muted', 'A aba some para todos. Os valores continuam guardados e voltam se você ligar de novo, em Preparação.')); ob.appendChild(btn('Desligar custos', 'small danger', function () { S.custosOn = false; save(); go('prep'); })); off.appendChild(ob); root.appendChild(off);
+}
+/* Despesas divididas (tipo Splitwise), só em viagens das contas. Ficam fora do roteiro, em /trips/<id>/despesas e /trips/<id>/acertos,
+   para duas pessoas lançando ao mesmo tempo não se atropelarem. Quem divide são os participantes da viagem. */
+var cview = 'previsto', exp = null, pays = null, tpeople = null, expFor = '', expErr = '', eedit = '', ef = null;
+function pname(uid) { var p = (tpeople || []).filter(function (x) { return x.uid === uid; })[0]; return p ? p.name : 'Quem saiu da viagem'; }
+function today() { var d = new Date(), p = function (x) { return String(x).padStart(2, '0'); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+function fday(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? m[3] + '/' + m[2] : ''; }
+function loadExp() {
+  if (!fbRef || !tripId || !user) return; var id = tripId, ref = fbRef;
+  Promise.all([ref.child('despesas').once('value'), ref.child('acertos').once('value'), ref.child('members').once('value')]).then(function (a) {
+    if (tripId !== id) return; var d = a[0].val() || {}, p = a[1].val() || {}, m = a[2].val() || {}, seen = {};
+    tpeople = Object.keys(m).map(function (k) { var n = String(m[k].name || m[k].email || 'Sem nome').split('@')[0].split(' ').slice(0, 2).join(' '); return { uid: k, name: n }; });
+    tpeople.forEach(function (x) { seen[x.name] = (seen[x.name] || 0) + 1; }); tpeople.forEach(function (x, i) { if (seen[x.name] > 1) x.name += ' (' + (i + 1) + ')'; });
+    exp = Object.keys(d).map(function (k) { var o = d[k] || {}, dv = {}; Object.keys(o.div || {}).forEach(function (u) { var n = Number(o.div[u]); if (n > 0) dv[u] = n; }); return { k: k, x: String(o.x || ''), v: Number(o.v) || 0, m: String(o.m || 'BRL'), r: Number(o.r) || 0, d: String(o.d || ''), pg: String(o.pg || ''), div: dv, por: String(o.por || ''), t: o.t || 0 }; }).filter(function (e) { return e.v > 0 && e.r > 0 && Object.keys(e.div).length; }).sort(function (a, b) { return (b.d + b.t).localeCompare(a.d + a.t); });
+    pays = Object.keys(p).map(function (k) { var o = p[k] || {}; return { k: k, de: String(o.de || ''), para: String(o.para || ''), v: Number(o.v) || 0, t: o.t || 0, por: String(o.por || '') }; }).filter(function (x) { return x.v > 0; }).sort(function (a, b) { return b.t - a.t; });
+    expFor = id; expErr = ''; if (tab === 'custos') render(false);
+  }).catch(function () { exp = []; pays = []; tpeople = tpeople || []; expFor = id; expErr = 'Não foi possível carregar as despesas. Se o erro continuar, falta publicar as regras novas no Firebase.'; if (tab === 'custos') render(false); });
+}
+function balances() {
+  var b = {}; (tpeople || []).forEach(function (p) { b[p.uid] = 0; });
+  var add = function (u, x) { b[u] = (b[u] || 0) + x; };
+  (exp || []).forEach(function (e) { var brl = e.v * e.r, sum = 0; Object.keys(e.div).forEach(function (u) { sum += e.div[u]; }); add(e.pg, brl); Object.keys(e.div).forEach(function (u) { add(u, -brl * e.div[u] / sum); }); });
+  (pays || []).forEach(function (p) { add(p.de, p.v); add(p.para, -p.v); });
+  return b;
+}
+function settle(b) {
+  var cr = [], db = [], out = []; Object.keys(b).forEach(function (u) { var x = Math.round(b[u] * 100) / 100; if (x > 0.009) cr.push({ u: u, x: x }); else if (x < -0.009) db.push({ u: u, x: -x }); });
+  cr.sort(function (a, c) { return c.x - a.x; }); db.sort(function (a, c) { return c.x - a.x; });
+  var i = 0, j = 0; while (i < db.length && j < cr.length) { var v = Math.min(db[i].x, cr[j].x); if (v > 0.009) out.push({ de: db[i].u, para: cr[j].u, v: Math.round(v * 100) / 100 }); db[i].x -= v; cr[j].x -= v; if (db[i].x < 0.01) i++; if (cr[j].x < 0.01) j++; }
+  return out;
+}
+function getRate(m, typed) {
+  if (m === 'BRL') return Promise.resolve(1); if (typed > 0) return Promise.resolve(typed); if (rateOf(m)) return Promise.resolve(rateOf(m));
+  return fetch('https://open.er-api.com/v6/latest/BRL').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { var x = Number(j.rates && j.rates[m]); if (!(x > 0)) throw 0; return 1 / x; });
+}
+function expForm(isNew) {
+  var f = el('div', 'card'), mk = function (key, ph) { var n = el('input'); n.type = 'text'; n.value = ef[key]; if (ph) n.placeholder = ph; n.addEventListener('input', function () { ef[key] = n.value; }); return n; };
+  f.appendChild(el('h3', '', isNew ? 'Nova despesa' : 'Alterar despesa'));
+  var x = mk('x', 'Ex.: Jantar em Cartagena'); x.maxLength = 140; x.id = 'ex'; f.appendChild(fld('O que foi', x));
+  var row = el('div', 'row'), v = mk('v', 'Valor'), m = mk('m', 'Moeda'); row.style.flexWrap = 'nowrap'; v.inputMode = 'decimal'; v.id = 'ev'; v.setAttribute('aria-label', 'Valor'); v.style.flex = '2'; v.style.width = 'auto'; v.style.minWidth = '0'; m.maxLength = 3; m.id = 'em'; m.setAttribute('aria-label', 'Moeda, código de 3 letras'); m.style.flex = '1'; m.style.width = 'auto'; m.style.minWidth = '0'; m.style.textTransform = 'uppercase'; row.appendChild(v); row.appendChild(m); f.appendChild(el('p', 'label', 'Valor e moeda (BRL, USD, EUR, COP…)')); f.appendChild(row);
+  var cot = mk('cot', 'Em branco usa a cotação do dia'); cot.inputMode = 'decimal'; cot.id = 'ecot'; f.appendChild(fld('Cotação em reais, se não for BRL', cot));
+  var dt = el('input'); dt.type = 'date'; dt.value = ef.d; dt.id = 'ed'; dt.addEventListener('change', function () { ef.d = dt.value; }); f.appendChild(fld('Quando', dt));
+  var pg = el('select'); pg.id = 'epg'; tpeople.forEach(function (p) { var o = el('option', '', p.name + (p.uid === user.uid ? ' (você)' : '')); o.value = p.uid; if (p.uid === ef.pg) o.selected = true; pg.appendChild(o); }); pg.addEventListener('change', function () { ef.pg = pg.value; }); f.appendChild(fld('Quem pagou', pg));
+  f.appendChild(el('p', 'label', 'Como dividir'));
+  var sg = el('div', 'seg wide'); [['todos', 'Igual entre todos'], ['alguns', 'Só entre alguns'], ['partes', 'Por partes']].forEach(function (k) { var b = btn(k[1], ef.modo === k[0] ? 'on' : '', function () { ef.modo = k[0]; render(false); }); b.setAttribute('aria-pressed', ef.modo === k[0] ? 'true' : 'false'); sg.appendChild(b); }); f.appendChild(sg);
+  if (ef.modo === 'todos') f.appendChild(el('p', 'muted', 'Dividida em partes iguais entre ' + pl(tpeople.length, 'pessoa', 'pessoas') + ' da viagem.'));
+  if (ef.modo === 'alguns') tpeople.forEach(function (p) { var lab = el('label', 'row'), cb = el('input'); cb.type = 'checkbox'; cb.checked = ef.parts[p.uid] > 0; cb.addEventListener('change', function () { ef.parts[p.uid] = cb.checked ? 1 : 0; }); lab.appendChild(cb); lab.appendChild(el('span', '', p.name)); f.appendChild(lab); });
+  if (ef.modo === 'partes') { f.appendChild(el('p', 'muted', 'Cada pessoa paga na proporção das partes. Ex.: um casal com 2 partes e um amigo com 1. Zero deixa a pessoa de fora.')); tpeople.forEach(function (p) { var w = el('div', 'row'), ni = el('input'); ni.type = 'number'; ni.min = 0; ni.max = 20; ni.value = ef.parts[p.uid] != null ? ef.parts[p.uid] : 1; ni.setAttribute('aria-label', 'Partes de ' + p.name); ni.addEventListener('change', function () { ef.parts[p.uid] = Math.max(0, Math.min(20, +ni.value || 0)); }); w.appendChild(el('span', 'grow', p.name)); w.appendChild(ni); f.appendChild(w); }); }
+  f.appendChild(btn('Salvar despesa', 'primary big', function () {
+    var c = cleanCosts([{ tipo: 'outro', x: ef.x, v: ef.v, m: ef.m || 'BRL' }], 'pessoa')[0], div = {};
+    if (!c || !(c.v > 0)) { toast('Confira a descrição, o valor e a moeda com 3 letras.'); return; }
+    tpeople.forEach(function (p) { var n = ef.modo === 'todos' ? 1 : Number(ef.parts[p.uid] != null ? ef.parts[p.uid] : (ef.modo === 'partes' ? 1 : 0)); if (n > 0) div[p.uid] = ef.modo === 'alguns' ? 1 : n; });
+    if (!Object.keys(div).length) { toast('Escolha pelo menos uma pessoa para dividir.'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ef.d)) { toast('Informe a data.'); return; }
+    getRate(c.m, Number(String(ef.cot).replace(',', '.'))).then(function (r) {
+      var key = isNew ? fbRef.child('despesas').push().key : eedit;
+      return fbRef.child('despesas/' + key).set({ x: c.x, v: c.v, m: c.m, r: r, d: ef.d, pg: ef.pg, div: div, modo: ef.modo, por: who(), t: Date.now() });
+    }).then(function () { eedit = ''; ef = null; toast('Despesa salva.'); loadExp(); render(false); }, function () { toast(c.m !== 'BRL' && !rateOf(c.m) && !(Number(String(ef.cot).replace(',', '.')) > 0) ? 'Não achei a cotação de ' + c.m + '. Digite a cotação em reais e salve de novo.' : 'Não foi possível salvar a despesa.'); });
+  }));
+  f.appendChild(btn('Cancelar', 'small', function () { eedit = ''; ef = null; render(false); }));
+  return f;
+}
+function panelDespesas(root) {
+  if (!user) { root.appendChild(el('p', 'muted', 'Entre com Google, em Viagens, para dividir despesas.')); return; }
+  if (!tripId) { root.appendChild(el('p', 'care', 'A divisão de despesas funciona em viagens das contas, porque precisa saber quem participa. Este roteiro está só neste aparelho ou no link antigo do grupo.')); return; }
+  if (exp === null || expFor !== tripId) { loadExp(); root.appendChild(el('p', 'muted', 'Carregando…')); return; }
+  if (expErr) { root.appendChild(el('p', 'care', expErr)); return; }
+  var b = balances(), plan = settle(b), spent = 0; exp.forEach(function (e) { spent += e.v * e.r; });
+  var sc = el('div', 'card'); sc.appendChild(el('p', 'eyebrow', 'Quem deve a quem'));
+  var mine = Math.round((b[user.uid] || 0) * 100) / 100; sc.appendChild(el('h3', '', mine > 0.009 ? 'Você tem ' + money(mine, 'BRL', true) + ' a receber' : mine < -0.009 ? 'Você deve ' + money(-mine, 'BRL', true) : (exp.length ? 'Você está em dia' : 'Nenhuma despesa lançada')));
+  plan.forEach(function (p) { var w = el('div', 'day'); w.appendChild(el('p', '', pname(p.de) + ' deve ' + money(p.v, 'BRL', true) + ' a ' + pname(p.para))); w.appendChild(btn('Registrar que foi pago', 'small', function () { if (!sure('Registrar que ' + pname(p.de) + ' pagou ' + money(p.v, 'BRL', true) + ' a ' + pname(p.para) + '?')) return; var k = fbRef.child('acertos').push().key; fbRef.child('acertos/' + k).set({ de: p.de, para: p.para, v: p.v, t: Date.now(), por: who() }).then(function () { toast('Acerto registrado.'); loadExp(); }).catch(function () { toast('Não foi possível registrar.'); }); })); sc.appendChild(w); });
+  if (!plan.length && exp.length) sc.appendChild(el('p', 'muted', 'Tudo acertado entre as pessoas da viagem.'));
+  sc.appendChild(el('p', 'muted', 'Gasto até agora: ' + money(spent, 'BRL') + ', entre ' + pl(tpeople.length, 'pessoa', 'pessoas') + '. Os valores em outra moeda entram em reais pela cotação do dia do lançamento.'));
+  root.appendChild(sc);
+  var open = function (e) { var parts = {}; tpeople.forEach(function (p) { parts[p.uid] = e ? (e.div[p.uid] || 0) : 1; }); ef = e ? { x: e.x, v: String(e.v).replace('.', ','), m: e.m, cot: e.m === 'BRL' ? '' : String(+e.r.toPrecision(4)).replace('.', ','), d: e.d || today(), pg: e.pg, modo: e.modo === 'alguns' || e.modo === 'partes' ? e.modo : (Object.keys(e.div).length === tpeople.length && Object.keys(e.div).every(function (u) { return e.div[u] === 1; }) ? 'todos' : 'partes'), parts: parts } : { x: '', v: '', m: (exp[0] && exp[0].m) || 'BRL', cot: '', d: today(), pg: user.uid, modo: 'todos', parts: parts }; eedit = e ? e.k : 'novo'; render(false); document.getElementById('panel').scrollTop = 0; };
+  if (eedit && ef) root.appendChild(expForm(eedit === 'novo'));
+  else root.appendChild(btn('Lançar despesa', 'primary big', function () { open(null); }));
+  if (exp.length) { var lc = el('div', 'card'); lc.appendChild(el('h3', '', pl(exp.length, 'despesa', 'despesas')));
+    exp.forEach(function (e) { var w = el('div', 'day'), t = el('div', 'row between'); t.appendChild(el('span', 'grow', e.x)); var val = el('span', '', money(e.v, e.m)); val.style.fontWeight = '600'; val.style.whiteSpace = 'nowrap'; t.appendChild(val); w.appendChild(t);
+      var us = Object.keys(e.div), same = us.every(function (u) { return e.div[u] === e.div[us[0]]; });
+      w.appendChild(el('p', 'muted', (e.m !== 'BRL' ? 'cerca de ' + money(e.v * e.r, 'BRL') + ' · ' : '') + 'Paga por ' + pname(e.pg) + ' · ' + (us.length === tpeople.length && same ? 'dividida entre todos' : 'dividida entre ' + us.map(function (u) { return pname(u) + (same ? '' : ' (' + e.div[u] + ')'); }).join(', '))));
+      w.appendChild(el('p', 'muted', [fday(e.d), e.por ? 'lançada por ' + e.por : ''].filter(Boolean).join(' · ')));
+      var r = el('div', 'row'); r.appendChild(btn('Alterar', 'small', function () { open(e); })); r.appendChild(btn('Remover', 'small danger', function () { if (!sure('Remover a despesa "' + e.x + '"? Os saldos de todos mudam.')) return; fbRef.child('despesas/' + e.k).remove().then(function () { loadExp(); }).catch(function () { toast('Não foi possível remover.'); }); })); w.appendChild(r); lc.appendChild(w); });
+    root.appendChild(lc); }
+  if (pays.length) { var pc = el('div', 'card'); pc.appendChild(el('h3', '', 'Acertos registrados')); pays.forEach(function (p) { var w = el('div', 'day'); w.appendChild(el('p', '', pname(p.de) + ' pagou ' + money(p.v, 'BRL', true) + ' a ' + pname(p.para))); w.appendChild(el('p', 'muted', fdate(p.t) + (p.por ? ' · registrado por ' + p.por : ''))); w.appendChild(btn('Desfazer', 'small danger', function () { if (!sure('Desfazer este acerto? A dívida volta a aparecer.')) return; fbRef.child('acertos/' + p.k).remove().then(function () { loadExp(); }).catch(function () { toast('Não foi possível desfazer.'); }); })); pc.appendChild(w); }); root.appendChild(pc); }
+  root.appendChild(btn('Atualizar', 'small', function () { loadExp(); toast('Atualizando…'); }));
+}
+/* Gerenciar a viagem aberta: renomear, sair, mandar para a lixeira. */
+function manageCard(root) {
+  var c = el('div', 'card'); c.appendChild(el('h3', '', 'Gerenciar esta viagem'));
+  var ni = el('input'); ni.type = 'text'; ni.id = 'tnome'; ni.maxLength = 60; ni.value = S.title || ''; c.appendChild(fld('Nome da viagem', ni));
+  c.appendChild(btn('Salvar nome', 'small primary', function () { var t = ni.value.trim(); if (t.length < 3) { toast('O nome precisa de pelo menos 3 letras.'); return; } if (t === S.title) { toast('O nome já é esse.'); return; } S.title = t; (myTrips || []).forEach(function (x) { if (x.id === tripId) x.title = t; }); save(); render(false); toast('Nome alterado para todos.'); }));
+  if (myRole === 'owner') {
+    c.appendChild(btn('Mandar para a lixeira', 'small danger', function () { if (!sure('Mandar "' + (S.title || 'esta viagem') + '" para a lixeira? Ela some da lista de todos os participantes. Você pode restaurar depois, em Viagens.')) return; var id = tripId; window.FB.ref('trips/' + id + '/apagada').set({ t: Date.now(), por: who() }).then(function () { leaveGroup(); loadTrips(); render(false); toast('Viagem na lixeira.'); }).catch(function () { toast('Não foi possível. Se o erro continuar, falta publicar as regras novas no Firebase.'); }); }));
+  } else if (myRole) {
+    c.appendChild(btn('Sair desta viagem', 'small danger', function () { if (!sure('Sair de "' + (S.title || 'esta viagem') + '"? Ela some da sua lista e continua para os outros. Para voltar, você precisa de um convite novo.')) return; var id = tripId, uid = user.uid; window.FB.ref('trips/' + id + '/members/' + uid).remove().then(function () { return window.FB.ref('userTrips/' + uid + '/' + id).remove(); }).then(function () { leaveGroup(); loadTrips(); render(false); toast('Você saiu da viagem.'); }).catch(function () { toast('Não foi possível sair.'); }); }));
+  }
+  root.appendChild(c);
+}
+function trashCard(root) {
+  var tr = (myTrips || []).filter(function (t) { return t.gone && !t.dead && t.role === 'owner'; }); if (!tr.length) return;
+  var d = el('details'), b = el('div'); d.appendChild(el('summary', '', 'Lixeira (' + tr.length + ')')); b.appendChild(el('p', 'muted', 'Viagens que você mandou para a lixeira. Elas não aparecem para ninguém até serem restauradas.'));
+  tr.forEach(function (t) { var w = el('div', 'day'); w.appendChild(el('p', '', t.title)); var r = el('div', 'row');
+    r.appendChild(btn('Restaurar', 'small primary', function () { window.FB.ref('trips/' + t.id + '/apagada').remove().then(function () { loadTrips(); toast('Viagem restaurada.'); }).catch(function () { toast('Não foi possível restaurar.'); }); }));
+    r.appendChild(btn('Apagar de vez', 'small danger', function () { if (!sure('Apagar "' + t.title + '" de vez? O roteiro, os custos e as despesas somem para todos.')) return; if (!sure('Tem certeza? Isso não tem volta.')) return; window.FB.ref('trips/' + t.id).remove().then(function () { return window.FB.ref('userTrips/' + user.uid + '/' + t.id).remove(); }).then(function () { loadTrips(); toast('Viagem apagada.'); }).catch(function () { toast('Não foi possível apagar.'); }); }));
+    w.appendChild(r); b.appendChild(w); });
+  d.appendChild(b); root.appendChild(d);
 }
 function panelPrep(root) {
   root.appendChild(el('h1', 'big', 'Preparação'));

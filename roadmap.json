@@ -1,19 +1,7 @@
 {
   "fila": [
     {
-      "x": "Gerenciar a viagem: renomear, sair e excluir",
-      "d": "Em Viagens, no cartão da viagem aberta. Quem edita pode renomear; quem foi convidado pode sair; quem criou pode excluir, com lixeira para restaurar."
-    },
-    {
-      "x": "Custos 1: módulo de despesas por viagem",
-      "d": "Opcional: liga junto com os custos da viagem. Quem divide são as mesmas pessoas que participam da viagem. Lançar despesa com quem pagou e como dividir (igual entre todos, só entre alguns, ou por partes), saldos de quem deve a quem e registro de acertos."
-    },
-    {
-      "x": "Custos 2: moeda local com conversão para real",
-      "d": "Cada despesa lançada na moeda em que foi paga, com o valor em reais. A cotação automática já existe nos custos previstos."
-    },
-    {
-      "x": "Custos 4: divisões avançadas e fechamento",
+      "x": "Custos: divisões avançadas e fechamento",
       "d": "Dividir por valores exatos ou porcentagem, mais de um pagador na mesma despesa, simplificar as dívidas no menor número de pagamentos, histórico de alterações e exportar para planilha."
     },
     {
@@ -34,6 +22,14 @@
     }
   ],
   "feito": [
+    {
+      "x": "Dividir despesas da viagem: quem pagou, quem deve a quem e acertos",
+      "q": "28/11/2026"
+    },
+    {
+      "x": "Renomear, sair e excluir viagem, com lixeira",
+      "q": "28/11/2026"
+    },
     {
       "x": "Rota do dia abre no primeiro dia da viagem, sem precisar escolher a região",
       "q": "28/11/2026"
