@@ -208,10 +208,10 @@ function connect(path, seed) {
 document.addEventListener('focusout', function () { setTimeout(function () { if (pendingRemote) { var ae = document.activeElement; if (!(ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT'))) { var v = pendingRemote; pendingRemote = null; if (v.t > lastT) applyRemote(v); } } }, 300); });
 function leaveGroup() { if (fbRef) fbRef.child('t').off(); fbRef = null; group = ''; tripId = ''; invite = ''; members = null; groupState = 'off'; try { localStorage.removeItem(KEY + '-grupo'); localStorage.removeItem(KEY + '-trip'); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
 /* Roteiro criado por IA: o site gera o pedido, a pessoa cola a resposta e o site confere antes de usar. */
-function aiPrompt(dest, when, who, pace, flights) {
+function aiPrompt(dest, when, who, pace, flights, file) {
   return 'Monte um roteiro de viagem e responda SOMENTE com um JSON válido, sem texto antes ou depois e sem bloco de código.\n\n' +
-    'Viagem: ' + dest + '\nDatas ou duração: ' + when + '\nQuem viaja: ' + who + '\nRitmo: ' + pace + '\n' +
-    (flights ? 'Passagens já compradas (use estas datas e horários como fixos): ' + flights + '\n' : 'Passagens ainda não compradas: sugira a melhor ordem das cidades e o que comprar.\n') +
+    'Viagem: ' + dest + '\nDatas ou duração: ' + (when || 'conforme as passagens anexadas') + '\nQuem viaja: ' + who + '\nRitmo: ' + pace + '\n' +
+    (file ? 'Passagens já compradas: estão no arquivo anexado a esta conversa (print ou PDF). Leia nele datas, horários e aeroportos e use-os como fixos. Se não houver arquivo anexado, ou se não conseguir ler, peça o arquivo antes de responder. Não copie para o JSON nomes de passageiros, números de documento nem código de reserva.\n' : flights ? 'Passagens já compradas (use estas datas e horários como fixos): ' + flights + '\n' : 'Passagens ainda não compradas: sugira a melhor ordem das cidades e o que comprar.\n') +
     '\nRegras:\n- Texto em português do Brasil, frases curtas.\n- Divida a viagem em bases (cidades onde se dorme), com 3 a 6 pontos turísticos por base.\n- Latitude e longitude em graus decimais, o mais exatas que souber.\n- "q" é o nome do lugar como buscar no Google Maps, em inglês, com a cidade.\n- Valores na moeda local, sempre como aproximados.\n- Em "docs", liste documentos, vistos e vacinas para brasileiros, dizendo que é preciso confirmar na fonte oficial.\n- Em "checklist", liste tarefas com prazo antes da viagem.\n- Não invente números de voo nem reservas.\n\n' +
     'Formato exato:\n{"title":"Nome da viagem","subtitle":"Resumo em uma frase","facts":"Chegada, saída e fuso","alerts":[{"x":"alerta importante"}],' +
     '"stops":[{"id":"cidade-1","name":"Nome da base","dates":"8 a 11 fev","nights":"3 noites","note":"Onde ficar e clima","days":[{"title":"Seg 08/02 · Tema do dia","items":[{"t":"08:30","x":"Atividade"}],"route":["p1","p2"]}]}],' +
@@ -246,7 +246,7 @@ function cleanTrip(text) {
 }
 /* Nova viagem: o site não tem IA. Ele monta o pedido, a pessoa leva para a IA que já usa e cola a resposta aqui. */
 var wz = null;
-function newWz() { return { step: 1, bought: '', dest: '', when: '', who: 'Casal', pace: 'Ritmo moderado', flights: '', copied: false, resp: '', T: null, busy: false }; }
+function newWz() { return { step: 1, bought: '', dest: '', when: '', who: 'Casal', pace: 'Ritmo moderado', flights: '', fmode: 'arquivo', copied: false, resp: '', T: null, busy: false }; }
 function wzSave() { try { var c = JSON.parse(JSON.stringify(wz)); c.T = null; c.resp = ''; c.busy = false; c.at = Date.now(); localStorage.setItem(KEY + '-wz', JSON.stringify(c)); } catch (e) {} }
 function wzClear() { wz = null; try { localStorage.removeItem(KEY + '-wz'); } catch (e) {} }
 function fld(label, node) { var w = el('label', 'fld'); w.appendChild(el('span', 'label', label)); w.appendChild(node); return w; }
@@ -269,28 +269,35 @@ function panelNova(root) {
     var pick = function (key, opts) { var s = el('select'); s.id = 'wz-' + key; opts.forEach(function (x) { var o = el('option', '', x); if (x === wz[key]) o.selected = true; s.appendChild(o); }); s.addEventListener('change', function () { wz[key] = s.value; wzSave(); }); return s; };
     root.appendChild(fld('Para onde', inp('dest', 'Ex.: Nordeste do Brasil, de Recife a Maceió')));
     var ch = el('div', 'chips'); ['Nordeste: Recife a Maceió', 'Serra Gaúcha', 'Rio de Janeiro e Paraty', 'Chapada Diamantina', 'Portugal: Lisboa e Porto'].forEach(function (x) { ch.appendChild(btn(x, 'small', function () { wz.dest = x; wzSave(); render(false); })); }); root.appendChild(ch);
-    root.appendChild(fld('Quando', inp('when', 'Ex.: 10 a 17 de julho, ou 7 dias em julho')));
+    root.appendChild(fld(wz.bought === 'sim' && wz.fmode !== 'texto' ? 'Quando (opcional: a IA lê na passagem)' : 'Quando', inp('when', 'Ex.: 10 a 17 de julho, ou 7 dias em julho')));
     root.appendChild(fld('Quem viaja', pick('who', ['Casal', 'Família com crianças', 'Grupo de amigos', 'Uma pessoa', 'Família com idosos'])));
     root.appendChild(fld('Ritmo', pick('pace', ['Ritmo moderado', 'Ritmo tranquilo, com tempo livre', 'Ritmo intenso, ver o máximo'])));
-    if (wz.bought === 'sim') root.appendChild(fld('Suas passagens', inp('flights', 'Cole datas, horários e aeroportos da ida e da volta.', true)));
-    root.appendChild(el('p', 'muted', 'Não inclua dados pessoais, número de documento nem código de reserva.'));
+    if (wz.bought === 'sim') {
+      if (!wz.fmode) wz.fmode = 'arquivo';
+      root.appendChild(el('p', 'label', 'Suas passagens'));
+      var fs = el('div', 'seg wide'); [['arquivo', 'Tenho print ou PDF'], ['texto', 'Prefiro digitar']].forEach(function (x) { var b = btn(x[1], wz.fmode === x[0] ? 'on' : '', function () { wz.fmode = x[0]; wzSave(); render(false); }); b.setAttribute('aria-pressed', wz.fmode === x[0] ? 'true' : 'false'); fs.appendChild(b); }); root.appendChild(fs);
+      if (wz.fmode === 'arquivo') root.appendChild(el('p', 'note', 'No próximo passo você anexa o print ou o PDF da passagem na conversa com a IA, junto com o pedido. Ela lê datas, horários e aeroportos. O arquivo não passa pelo site.'));
+      else { root.appendChild(inp('flights', 'Cole datas, horários e aeroportos da ida e da volta.', true)); root.lastChild.setAttribute('aria-label', 'Suas passagens'); root.appendChild(el('p', 'muted', 'Não inclua dados pessoais, número de documento nem código de reserva.')); }
+    }
     root.appendChild(btn('Continuar', 'primary big', function () {
       if (!wz.bought) { toast('Diga se já comprou as passagens.'); return; }
-      if (wz.dest.trim().length < 3 || wz.when.trim().length < 3) { toast('Informe o destino e as datas ou a duração.'); return; }
-      if (wz.bought === 'sim' && wz.flights.trim().length < 8) { toast('Cole as datas e os horários das passagens.'); return; }
+      var arq = wz.bought === 'sim' && wz.fmode !== 'texto';
+      if (wz.dest.trim().length < 3) { toast('Informe o destino.'); return; }
+      if (!arq && wz.when.trim().length < 3) { toast('Informe as datas ou a duração.'); return; }
+      if (wz.bought === 'sim' && !arq && wz.flights.trim().length < 8) { toast('Cole as datas e os horários das passagens.'); return; }
       wz.copied = false; wzStep(2);
     }));
     return;
   }
   if (wz.step === 2) {
-    var t = aiPrompt(wz.dest.trim(), wz.when.trim(), wz.who, wz.pace, wz.bought === 'sim' ? wz.flights.trim() : '');
+    var arq = wz.bought === 'sim' && wz.fmode !== 'texto', t = aiPrompt(wz.dest.trim(), wz.when.trim(), wz.who, wz.pace, wz.bought === 'sim' && !arq ? wz.flights.trim() : '', arq);
     root.appendChild(el('h2', '', 'Leve o pedido para a IA'));
     root.appendChild(el('p', 'note', 'O site não tem IA própria. Você usa a IA que já tem, e o roteiro volta para cá.'));
-    var how = el('ol', 'how'); [['Toque em ', 'Copiar pedido', '.'], ['Abra o Claude, ou outra IA, e cole.', '', ''], ['Espere a resposta e copie ', 'ela inteira', '.'], ['Volte aqui e toque em ', 'Já tenho a resposta', '.']].forEach(function (x) { var li = el('li', '', x[0]); if (x[1]) { li.appendChild(el('b', '', x[1])); li.appendChild(document.createTextNode(x[2])); } how.appendChild(li); }); root.appendChild(how);
+    var how = el('ol', 'how'); [['Toque em ', 'Copiar pedido', '.'], (arq ? ['Abra o Claude, ou outra IA, cole o pedido e ', 'anexe o print ou o PDF da passagem', ' na mesma mensagem.'] : ['Abra o Claude, ou outra IA, e cole.', '', '']), ['Espere a resposta e copie ', 'ela inteira', '.'], ['Volte aqui e toque em ', 'Já tenho a resposta', '.']].forEach(function (x) { var li = el('li', '', x[0]); if (x[1]) { li.appendChild(el('b', '', x[1])); li.appendChild(document.createTextNode(x[2])); } how.appendChild(li); }); root.appendChild(how);
     root.appendChild(el('div', 'promptbox', t.slice(0, 190).replace(/\s+/g, ' ') + '…'));
     var dt = el('details'), dv = el('div'), ta = el('textarea'); dt.appendChild(el('summary', '', 'Ver o pedido inteiro')); ta.rows = 8; ta.readOnly = true; ta.value = t; ta.id = 'wz-prompt'; ta.setAttribute('aria-label', 'Pedido para a IA'); dv.appendChild(ta); dt.appendChild(dv);
     var manual = function () { dt.open = true; ta.focus(); ta.select(); toast('Copie o texto do campo e cole na IA.'); };
-    var copied = function () { wz.copied = true; wzSave(); render(false); toast('Pedido copiado. Cole na IA e traga a resposta.'); };
+    var copied = function () { wz.copied = true; wzSave(); render(false); toast(arq ? 'Pedido copiado. Cole na IA, anexe a passagem e traga a resposta.' : 'Pedido copiado. Cole na IA e traga a resposta.'); };
     root.appendChild(btn(wz.copied ? 'Copiar o pedido de novo' : 'Copiar pedido', wz.copied ? 'big' : 'primary big', function () { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(copied, manual); else manual(); }));
     if (wz.copied) root.appendChild(link('Abrir o Claude em outra aba', 'https://claude.ai/new', 'btn big'));
     root.appendChild(btn('Já tenho a resposta', wz.copied ? 'primary big' : 'big', function () { wzStep(3); }));
@@ -625,7 +632,7 @@ function panelPrep(root) {
    ['Rota do dia', 'No Mapa, escolha a região, toque em Rota do dia e escolha o dia. Tirar remove o ponto só daquele dia, a seta muda a ordem e o campo Adicionar ponto ao dia inclui outro ponto da região.'],
    ['Fotos', 'Cada ponto mostra a foto principal do artigo da Wikipedia encontrado pelo nome. Se a foto não combinar, toque em Editar e cole o link de outra imagem.'],
    ['Idioma do mapa', 'O botão de camadas, no canto inferior direito do mapa, troca entre nomes em inglês e nomes no idioma local. A escolha fica salva neste aparelho.'],
-   ['Criar outra viagem', 'Em Viagens, toque em Nova viagem. Você informa destino e datas, copia o pedido, cola numa IA e traz a resposta. O roteiro vira uma viagem nova; as outras não mudam.'],
+   ['Criar outra viagem', 'Em Viagens, toque em Nova viagem. Você informa destino e datas, copia o pedido, cola numa IA e traz a resposta. Se já comprou as passagens, anexe o print ou o PDF delas na conversa com a IA. O roteiro vira uma viagem nova; as outras não mudam.'],
    ['Compartilhar', 'Em Viagens, com a viagem aberta, copie o link de convite e mande para quem vai viajar. Cada pessoa entra com a própria conta do Google.']
   ].forEach(function (x) { var w = el('div'); w.appendChild(el('p', 'label', x[0])); w.appendChild(el('p', '', x[1])); b.appendChild(w); });
   d.appendChild(b); root.appendChild(d);
