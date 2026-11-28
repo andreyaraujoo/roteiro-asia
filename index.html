@@ -301,7 +301,22 @@ function newWz() { return { step: 1, bought: '', dest: '', when: '', who: 'Casal
 function wzSave() { try { var c = JSON.parse(JSON.stringify(wz)); c.T = null; c.resp = ''; c.busy = false; c.cut = null; c.at = Date.now(); localStorage.setItem(KEY + '-wz', JSON.stringify(c)); } catch (e) {} }
 function wzClear() { wz = null; try { localStorage.removeItem(KEY + '-wz'); } catch (e) {} }
 function fld(label, node) { var w = el('label', 'fld'); w.appendChild(el('span', 'label', label)); w.appendChild(node); return w; }
-function loginBtn() { return btn('Entrar com Google', 'primary big', function () { auth.signInWithPopup(new window.firebase.auth.GoogleAuthProvider()).catch(function (e) { toast(e && e.code === 'auth/popup-blocked' ? 'O navegador bloqueou a janela de login. Permita pop-ups para este site e tente de novo.' : 'Não foi possível entrar. Tente de novo.'); }); }); }
+var loginErr = '';
+function loginMsg(e) {
+  var c = String((e && e.code) || '');
+  if (c === 'auth/popup-blocked') return 'O navegador bloqueou a janela de login. Permita pop-ups para este site e tente de novo.';
+  if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return 'A janela de login foi fechada antes de terminar. Tente de novo e escolha a conta até o fim.';
+  if (c === 'auth/web-storage-unsupported' || c === 'auth/operation-not-supported-in-this-environment') return 'Este navegador está bloqueando o login, o que acontece em aba anônima ou secreta e com cookies bloqueados. Abra o site em uma aba normal, de preferência no Chrome.';
+  if (c === 'auth/network-request-failed') return 'Sem conexão com o Google agora. Confira a internet e tente de novo.';
+  if (c === 'auth/unauthorized-domain') return 'Este endereço do site não está autorizado para login. Avise o Andrey.';
+  return 'Não foi possível entrar' + (c ? ' (' + c.replace('auth/', '') + ')' : '') + '. Se estiver em aba anônima ou secreta, abra o site em uma aba normal e tente de novo.';
+}
+function loginBtn() {
+  var w = el('div', 'col');
+  w.appendChild(btn('Entrar com Google', 'primary big', function () { loginErr = ''; auth.signInWithPopup(new window.firebase.auth.GoogleAuthProvider()).catch(function (e) { loginErr = loginMsg(e); toast(loginErr); render(false); }); }));
+  if (loginErr) w.appendChild(el('p', 'care', loginErr));
+  return w;
+}
 function wzStep(n) { wz.step = n; wzSave(); render(false); document.getElementById('panel').scrollTop = 0; }
 function wzCreate() {
   if (!wz || !wz.T || wz.busy || !user) return; wz.busy = true; toast('Criando a viagem…');
@@ -477,7 +492,7 @@ function createTrip(title, data, then, fail) {
     .catch(function (e) { if (fail) fail(); toast(e && /PERMISSION_DENIED/i.test(String(e.code || e.message)) ? 'O banco de dados recusou a criação. Falta publicar as regras novas no Firebase.' : 'Não foi possível criar a viagem. Tente de novo.'); });
 }
 function acceptInvite() {
-  if (!user || !pendingInv) return; var inv = pendingInv, m = me(); pendingInv = null; m.role = 'editor'; m.code = inv.code;
+  if (!user || !pendingInv) return; var inv = pendingInv, m = me(); pendingInv = null; loginErr = ''; try { localStorage.removeItem(KEY + '-conv'); } catch (e) {} m.role = 'editor'; m.code = inv.code;
   var open = function () { window.FB.ref('trips/' + inv.trip + '/title').once('value').then(function (s) { return window.FB.ref('userTrips/' + user.uid + '/' + inv.trip).update({ title: s.val() || 'Viagem', t: Date.now() }); }).then(function () { openTrip(inv.trip); loadTrips(); tab = 'ponto'; area = 'all'; render(true); toast('Você entrou na viagem.'); }).catch(function () { toast('Este convite não vale mais. Peça um novo link.'); }); };
   window.FB.ref('trips/' + inv.trip + '/members/' + user.uid).set(m).then(open, open);
 }
@@ -893,12 +908,13 @@ function start(base) {
   fetch('firebase-config.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (cfg) {
     if (!cfg || !cfg.databaseURL || !window.firebase) return;
     window.firebase.initializeApp(cfg); window.FB = window.firebase.database();
-    var mi = location.hash.match(/^#c-([a-z0-9]{16})-([a-z0-9]{16})$/); if (mi) { pendingInv = { trip: mi[1], code: mi[2] }; history.replaceState(null, '', location.pathname + location.search); tab = 'viagens'; }
-    var code = mi ? '' : groupCode(); if (code) joinGroup(code, false);
+    var mi = location.hash.match(/^#c-([a-z0-9]{16})-([a-z0-9]{16})$/); if (mi) { pendingInv = { trip: mi[1], code: mi[2] }; try { localStorage.setItem(KEY + '-conv', JSON.stringify({ trip: mi[1], code: mi[2], at: Date.now() })); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); tab = 'viagens'; }
+    else { try { var cv = JSON.parse(localStorage.getItem(KEY + '-conv')); if (cv && cv.trip && cv.code && Date.now() - cv.at < 86400000) { pendingInv = { trip: cv.trip, code: cv.code }; tab = 'viagens'; } } catch (e) {} }
+    var code = pendingInv ? '' : groupCode(); if (code) joinGroup(code, false);
     if (cfg.apiKey && window.firebase.auth) {
       accounts = true; auth = window.firebase.auth();
       auth.onAuthStateChanged(function (u) {
-        user = u || null;
+        user = u || null; if (user) loginErr = '';
         if (user) { loadTrips(); if (pendingInv) acceptInvite(); else if (!fbRef) { var last = ''; try { last = localStorage.getItem(KEY + '-trip') || ''; } catch (e) {} if (last) openTrip(last); else if (!group && tab === 'ponto') tab = 'viagens'; } }
         else { myTrips = null; myPlaces = []; wsel = ''; reqs = null; if (tripId) leaveGroup(); }
         render(false);
