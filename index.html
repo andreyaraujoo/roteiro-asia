@@ -209,7 +209,7 @@ document.addEventListener('focusout', function () { setTimeout(function () { if 
 function leaveGroup() { if (fbRef) fbRef.child('t').off(); fbRef = null; group = ''; tripId = ''; invite = ''; members = null; groupState = 'off'; try { localStorage.removeItem(KEY + '-grupo'); localStorage.removeItem(KEY + '-trip'); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
 /* Roteiro criado por IA: o site gera o pedido, a pessoa cola a resposta e o site confere antes de usar. */
 function aiPrompt(dest, when, who, pace, flights, file) {
-  return 'Monte um roteiro de viagem e responda SOMENTE com um JSON válido, sem texto antes ou depois e sem bloco de código.\n\n' +
+  return 'Monte um roteiro de viagem e responda SOMENTE com um JSON válido, dentro de um único bloco de código, sem texto antes ou depois.\n\n' +
     'Viagem: ' + dest + '\nDatas ou duração: ' + (when || 'conforme as passagens anexadas') + '\nQuem viaja: ' + who + '\nRitmo: ' + pace + '\n' +
     (file ? 'Passagens já compradas: estão no arquivo anexado a esta conversa (print ou PDF). Leia nele datas, horários e aeroportos e use-os como fixos. Se não houver arquivo anexado, ou se não conseguir ler, peça o arquivo antes de responder. Não copie para o JSON nomes de passageiros, números de documento nem código de reserva.\n' : flights ? 'Passagens já compradas (use estas datas e horários como fixos): ' + flights + '\n' : 'Passagens ainda não compradas: sugira a melhor ordem das cidades e o que comprar.\n') +
     '\nRegras:\n- Texto em português do Brasil, frases curtas.\n- Divida a viagem em bases (cidades onde se dorme), com 3 a 6 pontos turísticos por base.\n- Latitude e longitude em graus decimais, o mais exatas que souber.\n- "q" é o nome do lugar como buscar no Google Maps, em inglês, com a cidade.\n- Valores na moeda local, sempre como aproximados.\n- Em "docs", liste documentos, vistos e vacinas para brasileiros, dizendo que é preciso confirmar na fonte oficial.\n- Em "checklist", liste tarefas com prazo antes da viagem.\n- Não invente números de voo nem reservas.\n\n' +
@@ -220,10 +220,42 @@ function aiPrompt(dest, when, who, pace, flights, file) {
     '"docs":[{"x":"Documento ou exigência"}],"checklist":[{"x":"Tarefa com prazo","done":false}]}\n\n' +
     'Cada "area" de um ponto deve ser o "id" de uma base. Cada item de "route" deve ser o "id" de um ponto da mesma base, na ordem de visita do dia.';
 }
+/* Leitura tolerante: resposta copiada de um chat costuma vir com aspas curvas, barras antes de colchetes e listas sem colchetes. */
+function looseParse(s) {
+  var i = 0, n = s.length;
+  function ws() { while (i < n && (/\s/.test(s[i]) || s[i] === '\\')) i++; }
+  function isQ(c) { return c === '"' || c === '“' || c === '”'; }
+  function str() {
+    var o = s[i], out = ''; i++;
+    while (i < n) {
+      var c = s[i];
+      if (c === '\\' && i + 1 < n) { var d = s[i + 1]; i += 2; if (d === 'n') out += '\n'; else if (d === 't') out += ' '; else if (d === 'u') { out += String.fromCharCode(parseInt(s.substr(i, 4), 16) || 32); i += 4; } else out += d; continue; }
+      if (c === '"' || (o !== '"' && c === '”')) { i++; return out; }
+      out += c; i++;
+    }
+    throw new Error('texto sem fim');
+  }
+  function isKey() { var sv = i, r = false; try { str(); ws(); r = s[i] === ':'; } catch (e) {} i = sv; return r; }
+  function scalar() { var m = /^(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)/.exec(s.substr(i, 40)); if (!m) throw new Error('valor'); i += m[0].length; return m[0] === 'true' ? true : m[0] === 'false' ? false : m[0] === 'null' ? null : Number(m[0]); }
+  function val() { ws(); var c = s[i]; if (c === '{') return obj(); if (c === '[') return arr(); if (isQ(c)) return str(); return scalar(); }
+  function arr() { i++; var a = []; for (;;) { ws(); var c = s[i]; if (i >= n || c === '}') return a; if (c === ']') { i++; return a; } if (c === ',') { i++; continue; } if (isQ(c) && isKey()) return a; a.push(val()); } }
+  function obj() {
+    i++; var o = {};
+    for (;;) {
+      ws(); var c = s[i]; if (i >= n) return o; if (c === '}') { i++; return o; } if (c === ',' || c === ']') { i++; continue; }
+      if (!isQ(c)) throw new Error('chave'); var k = str(); ws(); if (s[i] !== ':') throw new Error('dois-pontos'); i++; ws();
+      c = s[i]; if (i >= n || c === '}' || c === ',' || c === ']') { o[k] = []; continue; }
+      var v = val(), list = null;
+      for (;;) { ws(); if (s[i] === ']') { i++; continue; } if (s[i] !== ',') break; var sv = i; i++; ws(); c = s[i]; if (i >= n || c === '}' || (isQ(c) && isKey())) { i = sv; break; } if (!list) list = [v]; list.push(val()); }
+      o[k] = list || v;
+    }
+  }
+  ws(); if (s[i] !== '{') throw new Error('início'); return obj();
+}
 function cleanTrip(text) {
   var a = text.indexOf('{'), b = text.lastIndexOf('}'); if (a < 0 || b <= a) throw new Error('Não encontrei um roteiro no texto colado.');
-  var o; try { o = JSON.parse(text.slice(a, b + 1)); } catch (e) { throw new Error('A resposta veio incompleta ou com erro de formato. Peça à IA para reenviar só o JSON.'); }
-  var str = function (v, n) { return String(v == null ? '' : v).slice(0, n || 600); }, arr = function (v) { return Array.isArray(v) ? v : []; };
+  var o; try { o = JSON.parse(text.slice(a, b + 1)); } catch (e) { try { o = looseParse(text.slice(a, b + 1)); } catch (e2) { throw new Error('A resposta veio incompleta ou com erro de formato. Peça à IA: "reenvie o JSON dentro de um bloco de código" e copie pelo botão Copiar do bloco.'); } }
+  var str = function (v, n) { return String(v == null ? '' : v).slice(0, n || 600); }, arr = function (v) { return Array.isArray(v) ? v : (v && (typeof v === 'object' || typeof v === 'string')) ? [v] : []; };
   var stops = arr(o.stops).slice(0, 15), places = arr(o.places).slice(0, 150); if (!stops.length) throw new Error('O roteiro não tem nenhuma base.');
   var sid = {}, pid = {}, T = { origem: 'ia', v: 1, title: str(o.title, 80) || 'Nova viagem', subtitle: str(o.subtitle, 300), facts: str(o.facts, 300), stays: {}, notes: [] };
   T.alerts = arr(o.alerts).slice(0, 10).map(function (x) { return { x: str(x && x.x) }; }).filter(function (x) { return x.x; });
@@ -293,7 +325,7 @@ function panelNova(root) {
     var arq = wz.bought === 'sim' && wz.fmode !== 'texto', t = aiPrompt(wz.dest.trim(), wz.when.trim(), wz.who, wz.pace, wz.bought === 'sim' && !arq ? wz.flights.trim() : '', arq);
     root.appendChild(el('h2', '', 'Leve o pedido para a IA'));
     root.appendChild(el('p', 'note', 'O site não tem IA própria. Você usa a IA que já tem, e o roteiro volta para cá.'));
-    var how = el('ol', 'how'); [['Toque em ', 'Copiar pedido', '.'], (arq ? ['Abra o Claude, ou outra IA, cole o pedido e ', 'anexe o print ou o PDF da passagem', ' na mesma mensagem.'] : ['Abra o Claude, ou outra IA, e cole.', '', '']), ['Espere a resposta e copie ', 'ela inteira', '.'], ['Volte aqui e toque em ', 'Já tenho a resposta', '.']].forEach(function (x) { var li = el('li', '', x[0]); if (x[1]) { li.appendChild(el('b', '', x[1])); li.appendChild(document.createTextNode(x[2])); } how.appendChild(li); }); root.appendChild(how);
+    var how = el('ol', 'how'); [['Toque em ', 'Copiar pedido', '.'], (arq ? ['Abra o Claude, ou outra IA, cole o pedido e ', 'anexe o print ou o PDF da passagem', ' na mesma mensagem.'] : ['Abra o Claude, ou outra IA, e cole.', '', '']), ['Espere a resposta e copie ', 'o quadro de código inteiro', ', pelo botão Copiar dele.'], ['Volte aqui e toque em ', 'Já tenho a resposta', '.']].forEach(function (x) { var li = el('li', '', x[0]); if (x[1]) { li.appendChild(el('b', '', x[1])); li.appendChild(document.createTextNode(x[2])); } how.appendChild(li); }); root.appendChild(how);
     root.appendChild(el('div', 'promptbox', t.slice(0, 190).replace(/\s+/g, ' ') + '…'));
     var dt = el('details'), dv = el('div'), ta = el('textarea'); dt.appendChild(el('summary', '', 'Ver o pedido inteiro')); ta.rows = 8; ta.readOnly = true; ta.value = t; ta.id = 'wz-prompt'; ta.setAttribute('aria-label', 'Pedido para a IA'); dv.appendChild(ta); dt.appendChild(dv);
     var manual = function () { dt.open = true; ta.focus(); ta.select(); toast('Copie o texto do campo e cole na IA.'); };
