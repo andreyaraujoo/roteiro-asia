@@ -54,6 +54,9 @@ ol.legs li{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:
 .pin.route{background:var(--jade)}
 .pin.stay{background:var(--ink);border-radius:7px}
 .pin.found{background:var(--warn)}
+.photo{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:10px;background:var(--line)}
+.credit{font-size:12px;color:var(--muted)}
+.credit a{color:var(--muted)}
 .day{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}
 .act{display:grid;grid-template-columns:50px 1fr;gap:8px;font-size:15px}
 .act b{color:var(--accent);font-variant-numeric:tabular-nums}
@@ -152,6 +155,26 @@ function renderChips() {
   });
 }
 
+/* Foto do ponto: imagem principal do artigo da Wikipedia encontrado pelo nome. */
+var photos = {}; try { photos = JSON.parse(localStorage.getItem(KEY + '-fotos')) || {}; } catch (e) { photos = {}; }
+function photoBox(p) {
+  var box = el('div'), key = p.id + '|' + (p.q || p.name);
+  function show(ph) {
+    box.textContent = ''; if (!ph || !ph.src || !/^https:\/\//.test(ph.src)) return;
+    var im = el('img', 'photo'); im.src = ph.src; im.alt = 'Foto: ' + p.name; im.loading = 'lazy'; im.addEventListener('error', function () { box.textContent = ''; }); box.appendChild(im);
+    var cr = el('p', 'credit', 'Foto: '); if (ph.page && /^https:\/\//.test(ph.page)) { var a = el('a', '', ph.title ? 'Wikipedia, ' + ph.title : 'fonte'); a.href = ph.page; a.target = '_blank'; a.rel = 'noopener'; cr.appendChild(a); cr.appendChild(document.createTextNode(' (autor e licença na página)')); } else cr.appendChild(document.createTextNode('link informado pelo grupo')); box.appendChild(cr);
+  }
+  if (p.img) { show({ src: p.img }); return box; }
+  if (photos[key]) { show(photos[key]); return box; }
+  var q = (p.q || p.name).replace(/[()]/g, ' ');
+  fetch('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=1&gsrsearch=' + encodeURIComponent(q) + '&prop=pageimages%7Cinfo&piprop=thumbnail&pithumbsize=640&inprop=url').then(function (r) { return r.json(); }).then(function (j) {
+    var pages = j.query && j.query.pages ? j.query.pages : {}, pg = pages[Object.keys(pages)[0]];
+    var ph = pg && pg.thumbnail ? { src: pg.thumbnail.source, page: pg.fullurl, title: pg.title } : { src: '' };
+    photos[key] = ph; try { localStorage.setItem(KEY + '-fotos', JSON.stringify(photos)); } catch (e) {}
+    show(ph);
+  }).catch(function () {});
+  return box;
+}
 function field(p, key, label, cls) {
   var w = el('div'); w.appendChild(el('p', 'label', label));
   if (editing) { var ta = el('textarea'); ta.rows = 3; ta.value = p[key] || ''; ta.setAttribute('aria-label', label); ta.addEventListener('change', function () { p[key] = ta.value.trim(); save(); }); w.appendChild(ta); }
@@ -170,6 +193,8 @@ function panelPonto(root) {
   c.appendChild(el('p', 'eyebrow', stopName(p.area)));
   if (editing) { var ni = el('input'); ni.type = 'text'; ni.value = p.name; ni.setAttribute('aria-label', 'Nome do ponto'); ni.addEventListener('change', function () { if (ni.value.trim()) { p.name = ni.value.trim(); save(); } }); c.appendChild(ni); }
   else c.appendChild(el('h2', '', p.name));
+  c.appendChild(photoBox(p));
+  if (editing) { var w0 = el('div'); w0.appendChild(el('p', 'label', 'Link de outra foto (opcional)')); var ii = el('input'); ii.type = 'text'; ii.id = 'fotolink'; ii.placeholder = 'https://...'; ii.value = p.img || ''; ii.setAttribute('aria-label', 'Link de outra foto'); ii.addEventListener('change', function () { var v = ii.value.trim(); if (v && !/^https:\/\//.test(v)) { toast('O link precisa começar com https://'); return; } p.img = v; save(); render(false); }); w0.appendChild(ii); c.appendChild(w0); }
   var r1 = el('div', 'row'); r1.appendChild(link('Ver no Google Maps', gSearch(gq(p)), 'btn fill'));
   if (st) { r1.appendChild(btn('Trajeto a pé', 'small', function () { showTrip(st, p, 'foot'); })); r1.appendChild(btn('Trajeto de carro', 'small', function () { showTrip(st, p, 'car'); })); r1.appendChild(link('Transporte público', gDir(sq(st), gq(p), [], 'transit'))); }
   c.appendChild(r1);
@@ -246,6 +271,7 @@ function panelMais(root) {
    ['Editar um ponto', 'Na ficha, toque em Editar para mudar nome, valores, dicas e cuidados. Com a edição aberta, arraste o marcador escuro no mapa para corrigir a posição.'],
    ['Hospedagem', 'Escolha a região, busque o hotel ou o endereço e toque em Definir como hospedagem. A partir daí cada ponto mostra o trajeto a pé e de carro.'],
    ['Rota do dia', 'Escolha a região e o dia. Tirar remove o ponto só daquele dia, a seta muda a ordem e o campo Adicionar ponto ao dia inclui outro ponto da região.'],
+   ['Fotos', 'Cada ponto mostra a foto principal do artigo da Wikipedia encontrado pelo nome. Se a foto não combinar, toque em Editar e cole o link de outra imagem.'],
    ['Idioma do mapa', 'O botão de camadas, no canto inferior direito do mapa, troca entre nomes em inglês e nomes no idioma local. A escolha fica salva neste aparelho.'],
    ['Compartilhar', 'As alterações ficam salvas só neste aparelho. Para outra pessoa ver o mesmo roteiro, use Copiar meus dados, logo abaixo, e mande o texto para ela carregar.']
   ].forEach(function (x) { var w = el('div'); w.appendChild(el('p', 'label', x[0])); w.appendChild(el('p', '', x[1])); ch.appendChild(w); });
