@@ -287,7 +287,7 @@ function panelMais(root) {
   var c2 = el('div', 'card'); c2.appendChild(el('h2', '', 'Antes de viajar')); (S.alerts || []).concat(S.docs || []).forEach(function (a) { c2.appendChild(el('p', '', a.x)); }); root.appendChild(c2);
   var c3 = el('div', 'card'); c3.appendChild(el('h2', '', 'Voos internos a comprar')); (S.flights || []).forEach(function (f) { var lab = el('label', 'row'); var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!f.done; cb.addEventListener('change', function () { f.done = cb.checked; save(); }); lab.appendChild(cb); lab.appendChild(el('span', '', f.date + ' · ' + f.route + ' · ' + f.time + ' · ' + f.price)); c3.appendChild(lab); }); root.appendChild(c3);
   var c4 = el('div', 'card'); c4.appendChild(el('h2', '', 'Checklist')); (S.checklist || []).forEach(function (k) { var lab = el('label', 'row'); var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!k.done; cb.addEventListener('change', function () { k.done = cb.checked; save(); }); lab.appendChild(cb); lab.appendChild(el('span', '', k.x)); c4.appendChild(lab); }); root.appendChild(c4);
-  root.appendChild(el('p', 'muted', 'Mapa e dados: © colaboradores do OpenStreetMap, CARTO e Esri. Busca: Photon (Komoot). Rotas: OSRM, servidor da FOSSGIS.'));
+  root.appendChild(el('p', 'muted', 'Mapa e dados: © colaboradores do OpenStreetMap e Esri. Busca: Photon (Komoot). Rotas: OSRM, servidor da FOSSGIS.'));
 }
 
 function render(fit) {
@@ -329,11 +329,10 @@ function start(base) {
   map = L.map('map', { zoomControl: true }).setView([15, 103], 5);
   var osmAttr = '&copy; colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
   var bases = {
-    'Nomes em inglês': L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 20, subdomains: 'abcd', attribution: osmAttr + ' &copy; <a href="https://carto.com/attributions">CARTO</a>' }),
-    'Inglês, estilo Esri': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles &copy; Esri' }),
+    'Inglês (Esri)': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles &copy; Esri' }),
     'Nomes locais (OpenStreetMap)': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: osmAttr })
   };
-  var pickBase = 'Nomes em inglês'; try { var sb = localStorage.getItem(KEY + '-mapa'); if (sb && bases[sb]) pickBase = sb; } catch (e) {}
+  var pickBase = 'Inglês (Esri)'; try { var sb = localStorage.getItem(KEY + '-mapa'); if (sb && bases[sb]) pickBase = sb; } catch (e) {}
   bases[pickBase].addTo(map);
   L.control.layers(bases, null, { position: 'bottomright', collapsed: true }).addTo(map);
   map.on('baselayerchange', function (ev) { try { localStorage.setItem(KEY + '-mapa', ev.name); } catch (e) {} });
