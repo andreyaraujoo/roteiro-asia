@@ -315,6 +315,9 @@ function loginBtn() {
   var w = el('div', 'col');
   w.appendChild(btn('Entrar com Google', 'primary big', function () { loginErr = ''; auth.signInWithPopup(new window.firebase.auth.GoogleAuthProvider()).catch(function (e) { loginErr = loginMsg(e); toast(loginErr); render(false); }); }));
   if (loginErr) w.appendChild(el('p', 'care', loginErr));
+  var d = el('details'), b = el('div'), ol = el('ol', 'how'); d.open = !!loginErr; d.appendChild(el('summary', '', 'Não conseguiu entrar?'));
+  ['Abra o site em uma aba normal. Em aba anônima ou secreta o login do Google costuma ser bloqueado.', 'Se abriu o link por dentro do WhatsApp ou de outro aplicativo, toque no menu e escolha abrir no navegador.', 'Toque em Entrar com Google e escolha a conta até o fim, sem fechar a janela que aparece.', 'Se aparecer aviso de pop-up bloqueado, permita pop-ups para este site e tente de novo.', 'Continuou sem entrar? Abra o mesmo link no Chrome.', 'Se ainda falhar, mande um print desta tela para quem te convidou. O motivo aparece logo abaixo do botão.'].forEach(function (x) { ol.appendChild(el('li', '', x)); });
+  b.appendChild(ol); d.appendChild(b); w.appendChild(d);
   return w;
 }
 function wzStep(n) { wz.step = n; wzSave(); render(false); document.getElementById('panel').scrollTop = 0; }
@@ -834,6 +837,7 @@ function panelPrep(root) {
    ['Fotos', 'Cada ponto mostra a foto principal do artigo da Wikipedia encontrado pelo nome. Se a foto não combinar, toque em Editar e cole o link de outra imagem.'],
    ['Idioma do mapa', 'O botão de camadas, no canto inferior direito do mapa, troca entre ruas em inglês e nomes no idioma local. Um ou outro lugar sem tradução cadastrada aparece no idioma local. A escolha fica salva neste aparelho.'],
    ['Criar outra viagem', 'Em Viagens, toque em Nova viagem. Você informa destino e datas, copia o pedido, cola numa IA e traz a resposta. Se já comprou as passagens, anexe o print ou o PDF delas na conversa com a IA. O roteiro vira uma viagem nova; as outras não mudam.'],
+   ['Problema para entrar', 'Abra o site em uma aba normal, não anônima nem secreta, e fora do WhatsApp ou de outro aplicativo. Toque em Entrar com Google e escolha a conta até o fim. Se o navegador bloquear o pop-up, permita para este site. Se continuar, tente no Chrome.'],
    ['Compartilhar', 'Em Viagens, com a viagem aberta, copie o link de convite e mande para quem vai viajar. Cada pessoa entra com a própria conta do Google.']
   ].forEach(function (x) { var w = el('div'); w.appendChild(el('p', 'label', x[0])); w.appendChild(el('p', '', x[1])); b.appendChild(w); });
   d.appendChild(b); root.appendChild(d);
