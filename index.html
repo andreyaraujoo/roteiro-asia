@@ -80,6 +80,7 @@ label.row{flex-wrap:nowrap;align-items:flex-start;min-height:44px;padding:4px 0}
 .trow .muted{display:block}
 .thumb{width:48px;height:48px;border-radius:var(--r);background:var(--photo);flex:0 0 auto;overflow:hidden}
 .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.tag.est{border-style:dashed;border-color:var(--warn);color:var(--warn)}
 .tag.stamp{border:1.5px solid var(--action);color:var(--action);border-radius:6px;text-transform:uppercase;letter-spacing:.06em;padding:4px 10px}
 #world{height:300px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;z-index:0;background:var(--photo)}
 .wp{width:16px;height:16px;border-radius:50%;background:var(--action);border:2px solid #fff;flex:0 0 auto}
@@ -139,6 +140,7 @@ ol.how{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px;fon
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11"/><circle cx="4.8" cy="7" r=".9"/><circle cx="4.8" cy="12" r=".9"/><circle cx="4.8" cy="17" r=".9"/></symbol>
   <symbol id="i-bag" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M9 8V6a3 3 0 016 0v2"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.3c-.5-.9-1.5-1.4-2.8-1.4-1.700 0-2.900.8-2.900 2 0 2.900 5.900 1.300 5.900 4.200 0 1.200-1.300 2-3 2-1.400 0-2.500-.6-3-1.600M12 6.200v1.700M12 16.100v1.700"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
 </svg>
 <header id="head">
@@ -227,9 +229,9 @@ document.addEventListener('focusout', function () { setTimeout(function () { if 
 function leaveGroup() { if (fbRef) fbRef.child('t').off(); fbRef = null; group = ''; tripId = ''; invite = ''; members = null; groupState = 'off'; try { localStorage.removeItem(KEY + '-grupo'); localStorage.removeItem(KEY + '-trip'); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
 /* Roteiro criado por IA: o site gera o pedido, a pessoa cola a resposta e o site confere antes de usar. */
 var BUD = { eco: ['Econômica', 'Gastar o mínimo: hospedagem simples e bem localizada, transporte público, comida de rua e de mercado, passeios gratuitos ou baratos.'], med: ['Intermediária', 'Conforto sem exagero: hotéis de categoria média, bons restaurantes locais, alguns passeios pagos e transporte por aplicativo quando compensar.'], lux: ['Luxo', 'O melhor de cada lugar: hotéis de alto padrão, restaurantes renomados, passeios privativos e traslados com motorista.'] };
-function aiPrompt(dest, when, who, pace, flights, file, bud) {
+function aiPrompt(dest, when, who, pace, flights, file, bud, n) {
   return 'Monte um roteiro de viagem e responda SOMENTE com um JSON válido, dentro de um único bloco de código, sem texto antes ou depois.\n\n' +
-    'Viagem: ' + dest + '\nDatas ou duração: ' + (when || 'conforme as passagens anexadas') + '\nQuem viaja: ' + who + '\nRitmo: ' + pace + '\n' +
+    'Viagem: ' + dest + '\nDatas ou duração: ' + (when || 'conforme as passagens anexadas') + '\nQuem viaja: ' + who + (n ? ' (' + n + (n === 1 ? ' pessoa' : ' pessoas') + ')' : '') + '\nRitmo: ' + pace + '\n' +
     (BUD[bud] ? 'Padrão de gasto: ' + BUD[bud][0] + '. ' + BUD[bud][1] + ' Escolha bairros de hospedagem, restaurantes, passeios e meios de transporte nesse padrão, e dê valores e dicas coerentes com ele.\n' : '') +
     (file ? 'Passagens já compradas: estão no arquivo anexado a esta conversa (print ou PDF). Leia nele datas, horários e aeroportos e use-os como fixos. Se não houver arquivo anexado, ou se não conseguir ler, peça o arquivo antes de responder. Não copie para o JSON nomes de passageiros, números de documento nem código de reserva.\n' : flights ? 'Passagens já compradas (use estas datas e horários como fixos): ' + flights + '\n' : 'Passagens ainda não compradas: sugira a melhor ordem das cidades e o que comprar.\n') +
     '\nRegras:\n- Texto em português do Brasil, frases curtas.\n- Divida a viagem em bases (cidades onde se dorme), com 3 a 6 pontos turísticos por base.\n- Latitude e longitude em graus decimais, o mais exatas que souber.\n- "q" é o nome do lugar como buscar no Google Maps, em inglês, com a cidade.\n- Valores na moeda local, sempre como aproximados.\n- Em "docs", liste documentos, vistos e vacinas para brasileiros, dizendo que é preciso confirmar na fonte oficial.\n- Em "checklist", liste tarefas com prazo antes da viagem.\n- Não invente números de voo nem reservas.\n\n' +
@@ -237,7 +239,8 @@ function aiPrompt(dest, when, who, pace, flights, file, bud) {
     '"stops":[{"id":"cidade-1","name":"Nome da base","dates":"8 a 11 fev","nights":"3 noites","note":"Onde ficar e clima","days":[{"title":"Seg 08/02 · Tema do dia","items":[{"t":"08:30","x":"Atividade"}],"route":["p1","p2"]}]}],' +
     '"places":[{"id":"p1","area":"cidade-1","name":"Nome do ponto","lat":0.0,"lon":0.0,"q":"Place name, City","price":"Valores","tours":"Passeios","tips":"Dicas","care":"Cuidados","visit":90}],' +
     '"flights":[{"date":"Seg 08/02","route":"Origem → Destino","time":"Horário ou faixa","price":"Estimativa","done":false}],' +
-    '"docs":[{"x":"Documento ou exigência"}],"checklist":[{"x":"Tarefa com prazo","done":false}]}\n\n' +
+    '"docs":[{"x":"Documento ou exigência"}],"checklist":[{"x":"Tarefa com prazo","done":false}],' +
+    '"custos":[{"tipo":"passagem","x":"Descrição curta","v":1200,"m":"BRL","por":"pessoa","fonte":"estimativa da IA"}]}\n\n' + COSTRULES + '\n\n' +
     'Cada "area" de um ponto deve ser o "id" de uma base. Cada item de "route" deve ser o "id" de um ponto da mesma base, na ordem de visita do dia.';
 }
 /* Leitura tolerante: resposta copiada de um chat costuma vir com aspas curvas, barras antes de colchetes e listas sem colchetes. */
@@ -295,12 +298,13 @@ function cleanTrip(text) {
       days: arr(s.days).slice(0, 20).map(function (d) { d = d || {}; return { title: str(d.title, 90) || 'Dia', items: arr(d.items).slice(0, 15).map(function (it) { it = it || {}; return { t: str(it.t, 8), x: str(it.x) }; }).filter(function (it) { return it.x; }), route: arr(d.route).map(function (r) { return pid[str(r, 60)]; }).filter(function (r, k, all) { var pl = r && T.places.filter(function (p) { return p.id === r; })[0]; return pl && pl.area === 'b' + (i + 1) && all.indexOf(r) === k; }) }; }) };
   });
   var miss = []; if (cut) { T.stops.forEach(function (s) { if (!T.places.some(function (p) { return p.area === s.id; })) miss.push('pontos de ' + s.name); }); if (o.flights === undefined && !miss.length) miss.push('parte dos pontos, talvez'); [['flights', 'voos'], ['docs', 'documentos'], ['checklist', 'checklist']].forEach(function (k) { if (o[k[0]] === undefined) miss.push(k[1]); }); }
+  T.custos = cleanCosts(o.custos, 'ia'); if (T.custos.length) T.custosOn = true; if (cut && o.custos === undefined) miss.push('custos');
   cleanTrip.info = { cut: cut, miss: miss };
   return T;
 }
 /* Nova viagem: o site não tem IA. Ele monta o pedido, a pessoa leva para a IA que já usa e cola a resposta aqui. */
 var wz = null;
-function newWz() { return { step: 1, bought: '', dest: '', when: '', who: 'Casal', pace: 'Ritmo moderado', flights: '', fmode: 'arquivo', bud: 'med', copied: false, resp: '', T: null, busy: false }; }
+function newWz() { return { step: 1, bought: '', dest: '', when: '', who: 'Casal', pace: 'Ritmo moderado', flights: '', fmode: 'arquivo', bud: 'med', n: 2, copied: false, resp: '', T: null, busy: false }; }
 function wzSave() { try { var c = JSON.parse(JSON.stringify(wz)); c.T = null; c.resp = ''; c.busy = false; c.cut = null; c.at = Date.now(); localStorage.setItem(KEY + '-wz', JSON.stringify(c)); } catch (e) {} }
 function wzClear() { wz = null; try { localStorage.removeItem(KEY + '-wz'); } catch (e) {} }
 function fld(label, node) { var w = el('label', 'fld'); w.appendChild(el('span', 'label', label)); w.appendChild(node); return w; }
@@ -330,6 +334,7 @@ function wzStep(n) { wz.step = n; wzSave(); render(false); document.getElementBy
 function wzCreate() {
   if (!wz || !wz.T || wz.busy || !user) return; wz.busy = true; toast('Criando a viagem…');
   if (wz.cut && !wz.T.alerts.some(function (a) { return a.x.indexOf('Roteiro incompleto') === 0; })) wz.T.alerts.unshift({ x: 'Roteiro incompleto: a resposta da IA veio cortada' + (wz.cut.length ? ' e faltou ' + wz.cut.join(', ') : '') + '. Complete depois.' });
+  wz.T.viajantes = Math.max(1, wz.n || 2);
   createTrip(wz.T.title, wz.T, function () { wzClear(); tab = 'ponto'; area = 'all'; }, function () { if (wz) wz.busy = false; });
 }
 function panelNova(root) {
@@ -347,6 +352,7 @@ function panelNova(root) {
     var ch = el('div', 'chips'); ['Nordeste: Recife a Maceió', 'Serra Gaúcha', 'Rio de Janeiro e Paraty', 'Chapada Diamantina', 'Portugal: Lisboa e Porto'].forEach(function (x) { ch.appendChild(btn(x, 'small', function () { wz.dest = x; wzSave(); render(false); })); }); root.appendChild(ch);
     root.appendChild(fld(wz.bought === 'sim' && wz.fmode !== 'texto' ? 'Quando (opcional: a IA lê na passagem)' : 'Quando', inp('when', 'Ex.: 10 a 17 de julho, ou 7 dias em julho')));
     root.appendChild(fld('Quem viaja', pick('who', ['Casal', 'Família com crianças', 'Grupo de amigos', 'Uma pessoa', 'Família com idosos'])));
+    var ni = el('input'); ni.type = 'number'; ni.min = 1; ni.max = 30; ni.id = 'wz-n'; ni.value = wz.n || 2; ni.addEventListener('change', function () { wz.n = Math.max(1, Math.min(30, Math.round(+ni.value || 1))); wzSave(); }); root.appendChild(fld('Quantas pessoas', ni));
     root.appendChild(fld('Ritmo', pick('pace', ['Ritmo moderado', 'Ritmo tranquilo, com tempo livre', 'Ritmo intenso, ver o máximo'])));
     if (!BUD[wz.bud]) wz.bud = 'med';
     root.appendChild(el('p', 'label', 'Padrão de gasto'));
@@ -370,7 +376,7 @@ function panelNova(root) {
     return;
   }
   if (wz.step === 2) {
-    var arq = wz.bought === 'sim' && wz.fmode !== 'texto', t = aiPrompt(wz.dest.trim(), wz.when.trim(), wz.who, wz.pace, wz.bought === 'sim' && !arq ? wz.flights.trim() : '', arq, wz.bud);
+    var arq = wz.bought === 'sim' && wz.fmode !== 'texto', t = aiPrompt(wz.dest.trim(), wz.when.trim(), wz.who, wz.pace, wz.bought === 'sim' && !arq ? wz.flights.trim() : '', arq, wz.bud, wz.n);
     root.appendChild(el('h2', '', 'Leve o pedido para a IA'));
     root.appendChild(el('p', 'note', 'O site não tem IA própria. Você usa a IA que já tem, e o roteiro volta para cá.'));
     var how = el('ol', 'how'); [['Toque em ', 'Copiar pedido', '.'], (arq ? ['Abra o Claude, ou outra IA, cole o pedido e ', 'anexe o print ou o PDF da passagem', ' na mesma mensagem.'] : ['Abra o Claude, ou outra IA, e cole.', '', '']), ['Espere a resposta e copie ', 'o quadro de código inteiro', ', pelo botão Copiar dele.'], ['Volte aqui e toque em ', 'Já tenho a resposta', '.']].forEach(function (x) { var li = el('li', '', x[0]); if (x[1]) { li.appendChild(el('b', '', x[1])); li.appendChild(document.createTextNode(x[2])); } how.appendChild(li); }); root.appendChild(how);
@@ -394,7 +400,7 @@ function panelNova(root) {
     if (err) out.appendChild(el('p', 'care', err));
     if (wz.T) {
       var T = wz.T, nd = T.stops.reduce(function (n, s) { return n + s.days.length; }, 0), sm = el('div', 'sum');
-      sm.appendChild(el('span', wz.cut ? 'ok warn' : 'ok', wz.cut ? 'Roteiro incompleto' : 'Roteiro conferido')); sm.appendChild(el('span', 'name', T.title)); sm.appendChild(el('span', 'muted', pl(T.stops.length, 'base', 'bases') + ' · ' + pl(nd, 'dia', 'dias') + ' · ' + pl(T.places.length, 'ponto', 'pontos') + ' no mapa')); out.appendChild(sm);
+      sm.appendChild(el('span', wz.cut ? 'ok warn' : 'ok', wz.cut ? 'Roteiro incompleto' : 'Roteiro conferido')); sm.appendChild(el('span', 'name', T.title)); sm.appendChild(el('span', 'muted', pl(T.stops.length, 'base', 'bases') + ' · ' + pl(nd, 'dia', 'dias') + ' · ' + pl(T.places.length, 'ponto', 'pontos') + ' no mapa' + (T.custos.length ? ' · ' + pl(T.custos.length, 'custo previsto', 'custos previstos') : ''))); out.appendChild(sm);
       if (wz.cut) out.appendChild(el('p', 'care', 'A resposta da IA parece ter sido cortada antes do fim.' + (wz.cut.length ? ' Faltou: ' + wz.cut.join(', ') + '.' : '') + ' Você pode seguir com o que veio e completar depois, ou pedir à IA "reenvie o roteiro completo, mais curto" e colar de novo.'));
       out.appendChild(el('p', 'muted', 'Vira uma viagem nova em Minhas viagens. As outras viagens não mudam. Posições e valores vêm aproximados e podem ser corrigidos depois.'));
       if (user) out.appendChild(btn(wz.cut ? 'Seguir com o que veio' : 'Criar esta viagem', 'primary big', wzCreate));
@@ -609,6 +615,7 @@ function tryNews(n) {
   else if (n.go === 'ideias') { reqs = null; go('ideias'); }
   else if (n.go === 'nova') { if (user) { if (!wz) wz = newWz(); go('nova'); } else { go('viagens'); toast('Entre com Google para criar uma viagem.'); } }
   else if (n.go === 'sobre') go('sobre');
+  else if (n.go === 'prep') go(S.custosOn ? 'custos' : 'prep');
   else if (n.go === 'lista') { tview = 'lista'; try { localStorage.setItem(KEY + '-tview', tview); } catch (e) {} go('viagens'); }
   else go('ponto');
 }
@@ -826,7 +833,7 @@ function renderChips() {
     c.appendChild(btn(s.name, area === s.id ? 'on' : '', function () { area = s.id; sel = null; dayKey = ''; routeInfo = null; found = null; render(true); }));
   });
   var n = document.getElementById('nav'), v = view(); n.textContent = '';
-  [['viagens', 'Viagens', 'i-bag'], ['ponto', 'Mapa', 'i-pin'], ['roteiro', 'Roteiro', 'i-cal'], ['prep', 'Preparação', 'i-list']].forEach(function (x) {
+  [['viagens', 'Viagens', 'i-bag'], ['ponto', 'Mapa', 'i-pin'], ['roteiro', 'Roteiro', 'i-cal']].concat(S.custosOn ? [['custos', 'Custos', 'i-coin']] : []).concat([['prep', 'Preparação', 'i-list']]).forEach(function (x) {
     var on = v === (x[0] === 'ponto' ? 'mapa' : x[0]) || (x[0] === 'viagens' && (v === 'ideias' || v === 'novidades' || v === 'sobre')), b = btn('', on ? 'on' : '', function () { go(x[0]); }); b.appendChild(icon(x[2])); b.appendChild(el('span', '', x[1])); if (on) b.setAttribute('aria-current', 'page'); n.appendChild(b);
   });
 }
@@ -948,6 +955,107 @@ function panelRoteiro(root) {
     root.appendChild(c);
   });
 }
+/* Custos previstos (módulo opcional, ligado por viagem em S.custosOn). Cada valor guarda a origem (estimativa da IA ou informado por alguém) e a fonte.
+   Ficam em S.custos; a cotação para real em S.cambio; o número de viajantes em S.viajantes. */
+var CT = { passagem: 'Passagens', estadia: 'Estadia', passeio: 'Passeios', alimentacao: 'Alimentação', transporte: 'Transporte no destino', outro: 'Outros' }, cedit = '', cprompt = false, rateBusy = false;
+function money(v, m) { try { return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: m, maximumFractionDigits: v >= 100 ? 0 : 2 }).format(v); } catch (e) { return m + ' ' + Math.round(v * 100) / 100; } }
+function cleanCosts(list, origem) {
+  return (Array.isArray(list) ? list : (list && typeof list === 'object' ? [list] : [])).slice(0, 80).map(function (c, i) {
+    c = c || {}; var v = Number(String(c.v == null ? '' : c.v).replace(/[^0-9.,-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')), m = String(c.m || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
+    if (!isFinite(v) || v < 0 || v > 1e12 || m.length !== 3 || !String(c.x || '').trim()) return null;
+    return { id: 'c' + Date.now().toString(36) + i, tipo: CT[c.tipo] ? c.tipo : 'outro', x: String(c.x).slice(0, 140), v: v, m: m, por: c.por === 'grupo' ? 'grupo' : 'pessoa', origem: origem, quem: '', fonte: String(c.fonte || '').slice(0, 300) };
+  }).filter(Boolean);
+}
+function rateOf(m) { if (m === 'BRL') return 1; var r = S.cambio && S.cambio[m]; return r && r.r > 0 ? r.r : 0; }
+function costBRL(c) { return c.v * (c.por === 'pessoa' ? Math.max(1, S.viajantes || 1) : 1) * rateOf(c.m); }
+function loadRates(force) {
+  var need = []; (S.custos || []).forEach(function (c) { if (c.m !== 'BRL' && need.indexOf(c.m) < 0 && (force || !rateOf(c.m)) && !(S.cambio && S.cambio[c.m] && S.cambio[c.m].manual)) need.push(c.m); });
+  if (!need.length || rateBusy) { if (force && !need.length) toast('Não há cotação automática para atualizar.'); return; } rateBusy = true;
+  var apply = function (get, d) { var ok = 0; if (!S.cambio) S.cambio = {}; need.forEach(function (m) { var x = Number(get(m)); if (x > 0) { S.cambio[m] = { r: 1 / x, d: d, manual: false }; ok++; } }); rateBusy = false; if (ok) { save(); if (tab === 'custos') render(false); if (force) toast('Cotações atualizadas.'); } };
+  var today = fdate(Date.now()).split(' ')[0];
+  fetch('https://open.er-api.com/v6/latest/BRL').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { if (!j.rates) throw 0; apply(function (m) { return j.rates[m]; }, today); })
+    .catch(function () { return fetch('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/brl.json').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { apply(function (m) { return (j.brl || {})[m.toLowerCase()]; }, today); }); })
+    .catch(function () { rateBusy = false; if (force) toast('Não foi possível buscar a cotação agora. Você pode digitar à mão.'); });
+}
+function costPrompt() {
+  return 'Estime os custos desta viagem e responda SOMENTE com um JSON válido, dentro de um único bloco de código, sem texto antes ou depois.\n\n' +
+    'Viagem: ' + (S.title || '') + '\n' + (S.facts ? 'Dados: ' + S.facts + '\n' : '') + 'Viajantes: ' + Math.max(1, S.viajantes || 2) + '\nSaída do Brasil.\n' +
+    'Bases: ' + S.stops.map(function (s) { return s.name + ' (' + [s.dates, s.nights].filter(Boolean).join(', ') + ')'; }).join('; ') + '\n' +
+    'Passeios e pontos: ' + S.places.slice(0, 40).map(function (p) { return p.name; }).join('; ') + '\n\n' + COSTRULES +
+    '\n\nFormato exato:\n{"custos":[{"tipo":"passagem","x":"Descrição curta","v":1200,"m":"BRL","por":"pessoa","fonte":"estimativa da IA"}]}';
+}
+var COSTRULES = 'Regras dos custos:\n- Inclua passagens (internacionais e internas), estadia (uma linha por base, com o total das noites), passeios e ingressos pagos, alimentação por dia e transporte no destino.\n- "tipo" é um destes: passagem, estadia, passeio, alimentacao, transporte, outro.\n- "v" é só o número, sem símbolo. "m" é o código da moeda com 3 letras (BRL, USD, EUR, COP, THB, VND...). Use a moeda em que o custo é cobrado.\n- "por" é "pessoa" quando o valor é por viajante e "grupo" quando é o total para todos.\n- "fonte" diz de onde veio o valor: o nome do site ou o link, se você consultou algum agora. Se não consultou nenhuma fonte, escreva exatamente "estimativa da IA". Não invente fonte nem link.';
+function costForm(c, isNew) {
+  var f = el('div', 'card'), inp = function (label, node) { f.appendChild(fld(label, node)); return node; }, mk = function (v, ph) { var n = el('input'); n.type = 'text'; n.value = v; if (ph) n.placeholder = ph; return n; };
+  f.appendChild(el('h3', '', isNew ? 'Novo custo' : 'Alterar custo'));
+  var tp = el('select'); Object.keys(CT).forEach(function (k) { var o = el('option', '', CT[k]); o.value = k; if (k === c.tipo) o.selected = true; tp.appendChild(o); }); inp('Tipo', tp);
+  var x = inp('O que é', mk(c.x, 'Ex.: Hotel em Cartagena, 4 noites')); x.maxLength = 140; x.id = 'cx';
+  var row = el('div', 'row'), v = mk(c.v ? String(c.v).replace('.', ',') : '', 'Valor'), m = mk(c.m, 'Moeda'); v.inputMode = 'decimal'; v.id = 'cv'; v.setAttribute('aria-label', 'Valor'); v.style.flex = '2'; v.style.width = 'auto'; v.style.minWidth = '0'; m.maxLength = 3; m.id = 'cm'; m.setAttribute('aria-label', 'Moeda, código de 3 letras'); m.style.flex = '1'; m.style.width = 'auto'; m.style.minWidth = '0'; m.style.textTransform = 'uppercase'; row.style.flexWrap = 'nowrap'; row.appendChild(v); row.appendChild(m); f.appendChild(el('p', 'label', 'Valor e moeda (BRL, USD, EUR, COP…)')); f.appendChild(row);
+  var por = el('select'); [['pessoa', 'Por pessoa'], ['grupo', 'Total para o grupo']].forEach(function (k) { var o = el('option', '', k[1]); o.value = k[0]; if (k[0] === c.por) o.selected = true; por.appendChild(o); }); inp('O valor é', por);
+  var ft = inp('De onde veio esse valor?', mk(c.origem === 'ia' ? '' : c.fonte, 'Site, link, ou quem te passou')); ft.maxLength = 300; ft.id = 'cf';
+  f.appendChild(el('p', 'muted', 'Com a fonte, o grupo sabe se pode confiar no valor. Se não tiver, pode deixar em branco.'));
+  f.appendChild(btn('Salvar', 'primary big', function () {
+    var ok = cleanCosts([{ tipo: tp.value, x: x.value, v: v.value, m: m.value, por: por.value, fonte: ft.value.trim() }], 'pessoa')[0];
+    if (!ok) { toast('Confira a descrição, o valor e a moeda com 3 letras.'); return; }
+    ok.quem = askName(); if (!isNew) ok.id = c.id; if (!S.custos) S.custos = [];
+    if (isNew) S.custos.push(ok); else S.custos = S.custos.map(function (k) { return k.id === c.id ? ok : k; });
+    cedit = ''; save(); loadRates(false); render(false); toast('Custo salvo.');
+  }));
+  var r = el('div', 'row'); r.appendChild(btn('Cancelar', 'small', function () { cedit = ''; render(false); }));
+  if (!isNew) r.appendChild(btn('Remover este custo', 'small danger', function () { if (!sure('Remover "' + c.x + '" dos custos' + (fbRef ? ', para todo o grupo?' : '?'))) return; S.custos = S.custos.filter(function (k) { return k.id !== c.id; }); cedit = ''; save(); render(false); }));
+  f.appendChild(r); return f;
+}
+function panelCustos(root) {
+  root.appendChild(el('h1', 'big', 'Custos')); root.appendChild(el('p', 'muted', S.title || 'Roteiro de viagem'));
+  var list = S.custos || [], n = Math.max(1, S.viajantes || 1), total = 0, semCot = [];
+  list.forEach(function (c) { if (rateOf(c.m)) total += costBRL(c); else if (semCot.indexOf(c.m) < 0) semCot.push(c.m); });
+  if (semCot.length) loadRates(false);
+  var sum = el('div', 'card'); sum.appendChild(el('p', 'eyebrow', 'Previsto para a viagem')); var st = el('div', 'stats'), a = el('div'), b = el('div'); a.appendChild(el('b', '', money(total, 'BRL'))); a.appendChild(el('span', 'muted', n === 1 ? 'total' : 'total para ' + n + ' pessoas')); b.appendChild(el('b', '', money(total / n, 'BRL'))); b.appendChild(el('span', 'muted', 'por pessoa')); st.appendChild(a); st.appendChild(b); sum.appendChild(st);
+  var vw = el('div', 'row'); vw.appendChild(el('span', 'label', 'Viajantes')); var vi = el('input'); vi.type = 'number'; vi.min = 1; vi.max = 30; vi.value = n; vi.id = 'viaj'; vi.setAttribute('aria-label', 'Número de viajantes'); vi.addEventListener('change', function () { S.viajantes = Math.max(1, Math.min(30, Math.round(+vi.value || 1))); save(); render(false); }); vw.appendChild(vi); sum.appendChild(vw);
+  if (semCot.length) sum.appendChild(el('p', 'care', 'Sem cotação para ' + semCot.join(', ') + ': esses valores ainda não entram no total. Digite a cotação mais abaixo.'));
+  sum.appendChild(el('p', 'muted', 'É uma previsão. Valores marcados como estimativa da IA não foram conferidos em nenhuma fonte; confirme antes de comprar.'));
+  root.appendChild(sum);
+  if (cedit === 'novo') root.appendChild(costForm({ tipo: 'passeio', x: '', v: 0, m: 'BRL', por: 'pessoa', fonte: '', origem: 'pessoa' }, true));
+  else root.appendChild(btn('Adicionar custo', 'primary big', function () { cedit = 'novo'; render(false); document.getElementById('panel').scrollTop = 0; }));
+  Object.keys(CT).forEach(function (k) {
+    var items = list.filter(function (c) { return c.tipo === k; }); if (!items.length) return;
+    var c = el('div', 'card'), sub = 0; items.forEach(function (i) { sub += costBRL(i); }); var hd = el('div', 'row between'); hd.appendChild(el('h3', '', CT[k])); hd.appendChild(el('strong', '', money(sub, 'BRL'))); c.appendChild(hd);
+    items.forEach(function (i) {
+      if (cedit === i.id) { c.appendChild(costForm(i, false)); return; }
+      var w = el('div', 'day'), t = el('div', 'row between'); t.appendChild(el('span', 'grow', i.x)); var val = el('span', '', money(i.v, i.m)); val.style.fontWeight = '600'; val.style.whiteSpace = 'nowrap'; t.appendChild(val); w.appendChild(t);
+      w.appendChild(el('p', 'muted', (i.por === 'pessoa' ? 'por pessoa' : 'total do grupo') + (i.m !== 'BRL' ? (rateOf(i.m) ? ' · cerca de ' + money(i.v * rateOf(i.m), 'BRL') : ' · sem cotação') : '')));
+      var o = el('div', 'row'); o.appendChild(el('span', i.origem === 'ia' ? 'tag est' : 'tag stamp', i.origem === 'ia' ? 'Estimativa da IA' : 'Informado por ' + (i.quem || 'alguém')));
+      var fonte = i.fonte && !/^estimativa/i.test(i.fonte) ? i.fonte : '';
+      if (/^https:\/\/\S+$/.test(fonte)) { var lk = el('a', 'muted', 'Fonte: ' + fonte.replace(/^https:\/\/(www\.)?/, '').split('/')[0]); lk.href = fonte; lk.target = '_blank'; lk.rel = 'noopener'; o.appendChild(lk); } else o.appendChild(el('span', 'muted', fonte ? 'Fonte: ' + fonte : 'Sem fonte'));
+      w.appendChild(o); w.appendChild(btn('Alterar', 'small', function () { cedit = i.id; render(false); })); c.appendChild(w);
+    });
+    root.appendChild(c);
+  });
+  if (!list.length) root.appendChild(el('p', 'muted', 'Nenhum custo ainda. Adicione à mão ou peça uma estimativa à IA, abaixo.'));
+  var cur = []; list.forEach(function (c) { if (c.m !== 'BRL' && cur.indexOf(c.m) < 0) cur.push(c.m); });
+  if (cur.length) {
+    var cc = el('div', 'card'); cc.appendChild(el('h3', '', 'Cotações para real'));
+    cur.forEach(function (m) { var r = (S.cambio || {})[m], w = el('div', 'row'), lab = el('span', 'grow', '1 ' + m + ' = R$'), ri = el('input'); ri.type = 'text'; ri.inputMode = 'decimal'; ri.value = r && r.r ? String(+r.r.toPrecision(4)).replace('.', ',') : ''; ri.style.width = '110px'; ri.setAttribute('aria-label', 'Valor de 1 ' + m + ' em reais'); ri.addEventListener('change', function () { var x = Number(ri.value.replace(',', '.')); if (!(x > 0)) { toast('Digite um número maior que zero.'); return; } if (!S.cambio) S.cambio = {}; S.cambio[m] = { r: x, d: fdate(Date.now()).split(' ')[0], manual: true, quem: askName() }; save(); render(false); }); w.appendChild(lab); w.appendChild(ri); cc.appendChild(w); cc.appendChild(el('p', 'muted', r && r.r ? (r.manual ? 'Digitada por ' + (r.quem || 'alguém') + ' em ' + r.d + '.' : 'Cotação automática de ' + r.d + '.') : 'Sem cotação ainda.')); });
+    cc.appendChild(btn('Atualizar cotações automáticas', 'small', function () { loadRates(true); }));
+    var cr = el('p', 'credit', 'Câmbio: '), ca = el('a', '', 'Rates By Exchange Rate API'); ca.href = 'https://www.exchangerate-api.com'; ca.target = '_blank'; ca.rel = 'noopener'; cr.appendChild(ca); cr.appendChild(document.createTextNode('. Valor de referência, diferente do cobrado por cartão ou casa de câmbio.')); cc.appendChild(cr);
+    root.appendChild(cc);
+  }
+  var d = el('details'), b2 = el('div'); d.open = cprompt; d.appendChild(el('summary', '', 'Pedir uma estimativa de custos à IA'));
+  b2.appendChild(el('p', 'muted', 'O site monta o pedido com os dados desta viagem. Copie, cole na IA e traga a resposta. Os valores entram marcados como estimativa da IA e você pode alterar cada um.'));
+  b2.appendChild(btn('Copiar pedido de custos', 'small primary', function () { var t = costPrompt(); cprompt = true; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast('Pedido copiado. Cole na IA e traga a resposta.'); }, function () { ta.value = t; ta.select(); toast('Copie o texto do campo e cole na IA.'); }); else { ta.value = t; ta.select(); } }));
+  var ta = el('textarea', 'paste'); ta.id = 'cresp'; ta.rows = 4; ta.placeholder = 'Cole aqui a resposta da IA com os custos.'; ta.setAttribute('aria-label', 'Resposta da IA com os custos'); b2.appendChild(ta);
+  b2.appendChild(btn('Conferir e incluir os custos', 'small', function () {
+    var t = ta.value, i = t.indexOf('{'), j = t.lastIndexOf('}'), o = null; if (i < 0 || j <= i) { toast('Não encontrei os custos no texto colado.'); return; }
+    try { o = JSON.parse(t.slice(i, j + 1)); } catch (e) { try { o = looseParse(t.slice(i, j + 1)); } catch (e2) { o = null; } }
+    var novos = cleanCosts(o && o.custos, 'ia'); if (!novos.length) { toast('A resposta não trouxe custos em formato válido. Peça à IA para reenviar dentro de um bloco de código.'); return; }
+    var antigos = (S.custos || []).filter(function (c) { return c.origem === 'ia'; }).length;
+    if (antigos && !sure('Trocar as ' + antigos + ' estimativas da IA que já estão aqui por estas ' + novos.length + '? Os valores informados por pessoas ficam como estão.')) return;
+    S.custos = (S.custos || []).filter(function (c) { return c.origem !== 'ia'; }).concat(novos); cprompt = false; save(); loadRates(false); render(false); toast(novos.length + ' custos incluídos como estimativa da IA.');
+  }));
+  d.appendChild(b2); root.appendChild(d);
+  root.appendChild(el('p', 'muted', 'A divisão das despesas entre as pessoas (quem pagou, quem deve) é a próxima etapa deste módulo.'));
+  var off = el('details'), ob = el('div'); off.appendChild(el('summary', '', 'Desligar os custos nesta viagem')); ob.appendChild(el('p', 'muted', 'A aba some para todos. Os valores continuam guardados e voltam se você ligar de novo, em Preparação.')); ob.appendChild(btn('Desligar custos', 'small danger', function () { S.custosOn = false; save(); go('prep'); })); off.appendChild(ob); root.appendChild(off);
+}
 function panelPrep(root) {
   root.appendChild(el('h1', 'big', 'Preparação'));
   root.appendChild(el('p', 'muted', S.title || 'Roteiro de viagem'));
@@ -957,6 +1065,7 @@ function panelPrep(root) {
   checks('Voos a comprar', S.flights, function (f) { return [f.date, f.route, f.time, f.price].filter(Boolean).join(' · '); });
   checks('Checklist', S.checklist, function (k) { return k.x; });
   if (!info.length && !(S.flights || []).length && !(S.checklist || []).length) root.appendChild(el('p', 'muted', 'Esta viagem ainda não tem documentos, voos nem tarefas.'));
+  if (!S.custosOn) { var cm = el('div', 'card'); cm.appendChild(el('h3', '', 'Custos da viagem')); cm.appendChild(el('p', '', 'Módulo opcional. Liga uma aba Custos com o previsto de passagens, estadia e passeios, em moeda local e em reais.')); cm.appendChild(btn((S.custos || []).length ? 'Ligar custos de novo' : 'Ligar custos nesta viagem', 'primary', function () { S.custosOn = true; if (!S.viajantes) S.viajantes = 2; save(); go('custos'); })); root.appendChild(cm); }
   var d = el('details'), b = el('div'); d.appendChild(el('summary', '', 'Como usar o site'));
   [['Adicionar um ponto', 'No Mapa, digite o nome do lugar na busca, toque em Buscar e escolha o resultado. Confira a região e toque em Adicionar como ponto. Se não achar, tente o nome em inglês ou com a cidade junto.'],
    ['Retirar um ponto', 'Toque no ponto no mapa ou na lista e, no fim da ficha, toque em Remover ponto. Ele sai também das rotas dos dias.'],
@@ -976,12 +1085,13 @@ function panelPrep(root) {
 var lastView = '', needFit = false;
 function render(fit) {
   if (tab === 'nova' && !wz) tab = 'viagens';
+  if (tab === 'custos' && !S.custosOn) tab = 'prep';
   var tt = S.title || 'Roteiro de viagem', v = view(); document.getElementById('ttl').textContent = tt; document.title = tt; document.body.dataset.view = v;
   document.getElementById('conta').style.display = accounts && !user ? '' : 'none';
   renderChips();
   var root = document.getElementById('panel'); root.textContent = '';
   if (v === 'mapa') mapTop(root);
-  if (tab === 'ponto') panelPonto(root); else if (tab === 'dia') panelDia(root); else if (tab === 'roteiro') panelRoteiro(root); else if (tab === 'viagens') panelViagens(root); else if (tab === 'nova') panelNova(root); else if (tab === 'ideias') panelIdeias(root); else if (tab === 'novidades') panelNovidades(root); else if (tab === 'sobre') panelSobre(root); else panelPrep(root);
+  if (tab === 'ponto') panelPonto(root); else if (tab === 'dia') panelDia(root); else if (tab === 'roteiro') panelRoteiro(root); else if (tab === 'viagens') panelViagens(root); else if (tab === 'nova') panelNova(root); else if (tab === 'ideias') panelIdeias(root); else if (tab === 'novidades') panelNovidades(root); else if (tab === 'sobre') panelSobre(root); else if (tab === 'custos') panelCustos(root); else panelPrep(root);
   if (v !== 'mapa') { if (fit) needFit = true; lastView = v; return; }
   if (lastView !== 'mapa') { map.invalidateSize(); if (needFit) fit = true; }
   if (fit) needFit = false; lastView = v; drawMap(fit);

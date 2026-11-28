@@ -2,15 +2,11 @@
   "fila": [
     {
       "x": "Custos 1: módulo de despesas por viagem",
-      "d": "Opcional: quem criou a viagem liga ou não. Aba Custos na barra de baixo. Lista de quem divide (inclusive quem não tem conta), lançar despesa com quem pagou e como dividir (igual entre todos, só entre alguns, ou por partes), saldos de quem deve a quem e registro de acertos."
+      "d": "Opcional: liga junto com os custos da viagem. Quem divide são as mesmas pessoas que participam da viagem. Lançar despesa com quem pagou e como dividir (igual entre todos, só entre alguns, ou por partes), saldos de quem deve a quem e registro de acertos."
     },
     {
       "x": "Custos 2: moeda local com conversão para real",
-      "d": "Cada despesa na moeda em que foi paga, com o valor em reais pela cotação do dia, que pode ser corrigida à mão. Saldos sempre em reais."
-    },
-    {
-      "x": "Custos 3: custos previstos da viagem",
-      "d": "Passagens, estadia e passeios estimados, em moeda local e em reais, vindos do roteiro da IA ou digitados. Comparação entre o previsto e o que já foi gasto."
+      "d": "Cada despesa lançada na moeda em que foi paga, com o valor em reais. A cotação automática já existe nos custos previstos."
     },
     {
       "x": "Custos 4: divisões avançadas e fechamento",
@@ -34,6 +30,10 @@
     }
   ],
   "feito": [
+    {
+      "x": "Custos previstos, em moeda local e em reais, com origem e fonte de cada valor",
+      "q": "28/11/2026"
+    },
     {
       "x": "Padrão de gasto (econômica, intermediária, luxo) na Nova viagem",
       "q": "28/11/2026"

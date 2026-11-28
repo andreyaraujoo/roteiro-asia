@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-11-28-custos-previstos",
+    "d": "28/11/2026",
+    "t": "Custos previstos da viagem",
+    "o": "Um módulo opcional que mostra quanto a viagem deve custar: passagens, estadia, passeios, alimentação e transporte, na moeda local e em reais. Cada valor diz se é uma estimativa da IA ou se foi informado por alguém, e de onde veio.",
+    "c": [
+      "Em Preparação, toque em Ligar custos nesta viagem. Aparece a aba Custos na barra de baixo.",
+      "Toque em Adicionar custo, ou abra Pedir uma estimativa de custos à IA para preencher de uma vez.",
+      "Achou um valor melhor? Toque em Alterar, corrija e diga de onde veio. O valor passa a aparecer como informado por você.",
+      "Viagens novas criadas pela IA já chegam com os custos previstos."
+    ],
+    "go": "prep"
+  },
+  {
     "id": "2026-11-28-padrao-gasto",
     "d": "28/11/2026",
     "t": "Padrão de gasto na Nova viagem",
