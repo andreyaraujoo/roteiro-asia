@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roteiro Tailândia e Vietnã</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#f2f5f1;--surface:#fff;--ink:#14281f;--muted:#5b6d63;--line:#d6dfd8;--accent:#b86a00;--jade:#1b7355;--jade-soft:#dff1e8;--warn:#a23b1e}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.5;display:flex;flex-direction:column}
+header{padding:10px 12px 0;display:flex;flex-direction:column;gap:8px}
+h1{font-size:18px;margin:0}
+h2{font-size:18px;margin:0}
+h3{font-size:15px;margin:0}
+p{margin:0}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;cursor:pointer;font-weight:600}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.primary{background:var(--jade);border-color:var(--jade);color:#fff}
+button.small{padding:3px 10px;font-size:13px;font-weight:500}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.chips button{flex:0 0 auto;font-size:14px}
+#mapwrap{position:relative;flex:0 0 46%;min-height:240px}
+#map{position:absolute;inset:0}
+#search{position:absolute;top:8px;left:52px;right:8px;z-index:1000;display:flex;flex-direction:column;gap:4px}
+#search form{display:flex;gap:6px}
+#search input{flex:1;min-width:0;padding:9px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface)}
+#results{background:var(--surface);border-radius:12px;border:1px solid var(--line);max-height:40vh;overflow:auto;display:flex;flex-direction:column}
+#results:empty{display:none}
+#results button{border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;font-weight:500;padding:10px 12px}
+#results .box{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.tabs{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+.tabs button{flex:1;padding:7px 4px;font-size:14px}
+#panel{flex:1;overflow:auto;padding:14px 12px 40px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--jade)}
+.muted{color:var(--muted);font-size:14px}
+.label{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.care{border-left:3px solid var(--warn);padding-left:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+a.btn{display:inline-block;text-decoration:none;border-radius:999px;padding:7px 14px;font-weight:600;border:1.5px solid var(--jade);color:var(--jade);font-size:14px}
+a.btn.fill{background:var(--jade);color:#fff}
+textarea,input[type=text],input[type=number],select{width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface)}
+input[type=number]{width:90px}
+ol.legs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+ol.legs li{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:start}
+.n{width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center}
+.n.h{background:var(--ink);border-radius:6px}
+.pin{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.pin.sel{background:var(--ink)}
+.pin.route{background:var(--jade)}
+.pin.stay{background:var(--ink);border-radius:7px}
+.pin.found{background:var(--warn)}
+.day{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}
+.act{display:grid;grid-template-columns:50px 1fr;gap:8px;font-size:15px}
+.act b{color:var(--accent);font-variant-numeric:tabular-nums}
+#toast{position:fixed;left:12px;right:12px;bottom:12px;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:12px;z-index:2000;display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>Roteiro Tailândia e Vietnã</h1>
+  <div class="chips" id="chips"></div>
+</header>
+<div id="mapwrap">
+  <div id="map"></div>
+  <div id="search">
+    <form id="sform"><input id="q" type="text" placeholder="Buscar lugar ou hotel" aria-label="Buscar lugar ou hotel" autocomplete="off"><button type="submit" class="primary">Buscar</button></form>
+    <div id="results"></div>
+  </div>
+</div>
+<div class="tabs" id="tabs"></div>
+<main id="panel"></main>
+<div id="toast" role="status"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+var KEY = 'roteiro-asia-v1';
+var HINT = { 'bangkok': 'Bangkok', 'chiang-mai': 'Tailândia', 'hanoi': 'Vietnã', 'hoi-an': 'Vietnã', 'krabi': 'Krabi, Tailândia' };
+var S = null, BASE = null, map = null, pins = null, lines = null;
+var area = 'all', sel = null, tab = 'ponto', dayKey = '', editing = false, found = null, mode = 'foot', routeInfo = null, routeFor = '';
+var cache = {};
+
+function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+function btn(label, cls, fn) { var b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', fn); return b; }
+function link(label, href, cls) { var a = el('a', cls || 'btn', label); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; }
+function toast(t) { var x = document.getElementById('toast'); x.textContent = t; x.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { x.style.display = 'none'; }, 4000); }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Não foi possível salvar neste aparelho.'); } }
+function byId(id) { return S.places.filter(function (p) { return p.id === id; })[0] || null; }
+function stopName(id) { var s = S.stops.filter(function (x) { return x.id === id; })[0]; return s ? s.name : 'Outros'; }
+function areaPts() { return S.places.filter(function (p) { return area === 'all' || p.area === area; }); }
+function stay() { return area !== 'all' && S.stays[area] && S.stays[area].name ? S.stays[area] : null; }
+function curDay() { if (!dayKey) return null; var a = dayKey.split(':'), s = S.stops[+a[0]]; return s && s.days[+a[1]] ? s.days[+a[1]] : null; }
+function routePts() { var d = curDay(); return d && d.route ? d.route.map(byId).filter(Boolean) : []; }
+function km(a, b) { var r = Math.PI / 180, dl = (b.lat - a.lat) * r, dn = (b.lon - a.lon) * r, h = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dn / 2) * Math.sin(dn / 2); return 12742 * Math.asin(Math.sqrt(h)); }
+function fkm(x) { return (x < 10 ? x.toFixed(1) : String(Math.round(x))).replace('.', ',') + ' km'; }
+function fmin(m) { m = Math.max(1, Math.round(m)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); }
+function gq(p) { return p.q ? p.q : p.lat + ',' + p.lon; }
+function sq(s) { return s.lat + ',' + s.lon; }
+function gSearch(q) { return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q); }
+function gDir(o, d, way, m) { return 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(o) + '&destination=' + encodeURIComponent(d) + (way && way.length ? '&waypoints=' + way.map(encodeURIComponent).join('%7C') : '') + (m ? '&travelmode=' + m : ''); }
+
+/* Rotas: servidor público do OSRM (FOSSGIS). Se falhar, estimativa por distância. */
+function estimate(pts, m) {
+  var legs = [], line = [];
+  pts.forEach(function (p, i) { line.push([p.lat, p.lon]); if (i) { var d = km(pts[i - 1], p) * 1.35; legs.push({ d: d, t: d / (m === 'foot' ? 4.5 : (d < 12 ? 16 : 40)) * 60 }); } });
+  return { legs: legs, line: line, est: true };
+}
+function osrm(pts, m) {
+  var key = m + '|' + pts.map(function (p) { return p.lat + ',' + p.lon; }).join(';');
+  if (cache[key]) return Promise.resolve(cache[key]);
+  var url = 'https://routing.openstreetmap.de/routed-' + (m === 'foot' ? 'foot' : 'car') + '/route/v1/driving/' + pts.map(function (p) { return p.lon + ',' + p.lat; }).join(';') + '?overview=full&geometries=geojson';
+  var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 9000);
+  return fetch(url, { signal: ctl.signal }).then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); }).then(function (j) {
+    clearTimeout(timer);
+    if (j.code !== 'Ok' || !j.routes || !j.routes[0]) throw new Error('rota');
+    var rt = j.routes[0], out = { legs: rt.legs.map(function (l) { return { d: l.distance / 1000, t: l.duration / 60 }; }), line: rt.geometry.coordinates.map(function (c) { return [c[1], c[0]]; }), est: false };
+    cache[key] = out; return out;
+  }).catch(function () { clearTimeout(timer); return estimate(pts, m); });
+}
+
+function pinIcon(text, cls) { return L.divIcon({ className: '', html: '<div class="pin ' + cls + '">' + String(text).replace(/[^0-9A-Za-z?]/g, '') + '</div>', iconSize: [28, 28], iconAnchor: [14, 14] }); }
+function drawMap(fit) {
+  pins.clearLayers(); lines.clearLayers();
+  var pts = areaPts(), rp = tab === 'dia' ? routePts() : [], st = stay();
+  pts.forEach(function (p, i) {
+    var ri = rp.indexOf(p), cls = p.id === sel ? 'sel' : (ri >= 0 ? 'route' : '');
+    var m = L.marker([p.lat, p.lon], { icon: pinIcon(rp.length ? (ri >= 0 ? ri + 1 : '') : i + 1, cls), draggable: editing && p.id === sel, title: p.name });
+    m.on('click', function () { sel = p.id; tab = 'ponto'; editing = false; routeInfo = null; render(false); });
+    m.on('dragend', function () { var ll = m.getLatLng(); p.lat = Math.round(ll.lat * 1e5) / 1e5; p.lon = Math.round(ll.lng * 1e5) / 1e5; p.q = ''; save(); toast('Posição atualizada.'); });
+    m.addTo(pins);
+  });
+  if (st) L.marker([st.lat, st.lon], { icon: pinIcon('H', 'stay'), title: 'Hospedagem: ' + st.name }).addTo(pins);
+  if (found) L.marker([found.lat, found.lon], { icon: pinIcon('?', 'found'), title: found.label }).addTo(pins);
+  if (routeInfo && routeInfo.line.length > 1) L.polyline(routeInfo.line, { color: '#1b7355', weight: 5, opacity: 0.85, dashArray: routeInfo.est ? '6 8' : null }).addTo(lines);
+  if (fit) {
+    var all = pts.map(function (p) { return [p.lat, p.lon]; }); if (st) all.push([st.lat, st.lon]);
+    if (all.length) map.fitBounds(L.latLngBounds(all).pad(0.15), { maxZoom: 15 });
+  }
+}
+
+function renderChips() {
+  var c = document.getElementById('chips'); c.textContent = '';
+  [{ id: 'all', name: 'Tudo' }].concat(S.stops).forEach(function (s) {
+    c.appendChild(btn(s.name, area === s.id ? 'on' : '', function () { area = s.id; sel = null; dayKey = ''; routeInfo = null; found = null; render(true); }));
+  });
+  var t = document.getElementById('tabs'); t.textContent = '';
+  [['ponto', 'Pontos'], ['dia', 'Rota do dia'], ['roteiro', 'Dia a dia'], ['mais', 'Dados']].forEach(function (x) {
+    t.appendChild(btn(x[1], tab === x[0] ? 'on' : '', function () { tab = x[0]; routeInfo = null; render(false); }));
+  });
+}
+
+function field(p, key, label, cls) {
+  var w = el('div'); w.appendChild(el('p', 'label', label));
+  if (editing) { var ta = el('textarea'); ta.rows = 3; ta.value = p[key] || ''; ta.setAttribute('aria-label', label); ta.addEventListener('change', function () { p[key] = ta.value.trim(); save(); }); w.appendChild(ta); }
+  else w.appendChild(el('p', cls || '', p[key] || 'Sem informação ainda.'));
+  return w;
+}
+function panelPonto(root) {
+  var p = sel ? byId(sel) : null, st = stay();
+  if (!p) {
+    var c0 = el('div', 'card'); c0.appendChild(el('h2', '', area === 'all' ? 'Todos os pontos' : stopName(area)));
+    c0.appendChild(el('p', 'muted', 'Toque em um ponto no mapa ou na lista. Para adicionar um lugar novo, use a busca em cima do mapa.'));
+    areaPts().forEach(function (x, i) { var b = btn((i + 1) + '. ' + x.name, 'small', function () { sel = x.id; render(false); map.setView([x.lat, x.lon], Math.max(map.getZoom(), 14)); }); b.style.textAlign = 'left'; c0.appendChild(b); });
+    root.appendChild(c0); stayCard(root); return;
+  }
+  var c = el('div', 'card');
+  c.appendChild(el('p', 'eyebrow', stopName(p.area)));
+  if (editing) { var ni = el('input'); ni.type = 'text'; ni.value = p.name; ni.setAttribute('aria-label', 'Nome do ponto'); ni.addEventListener('change', function () { if (ni.value.trim()) { p.name = ni.value.trim(); save(); } }); c.appendChild(ni); }
+  else c.appendChild(el('h2', '', p.name));
+  var r1 = el('div', 'row'); r1.appendChild(link('Ver no Google Maps', gSearch(gq(p)), 'btn fill'));
+  if (st) { r1.appendChild(btn('Trajeto a pé', 'small', function () { showTrip(st, p, 'foot'); })); r1.appendChild(btn('Trajeto de carro', 'small', function () { showTrip(st, p, 'car'); })); r1.appendChild(link('Transporte público', gDir(sq(st), gq(p), [], 'transit'))); }
+  c.appendChild(r1);
+  if (routeInfo && routeFor === p.id) c.appendChild(el('p', '', (mode === 'foot' ? 'A pé' : 'De carro') + ' da hospedagem: ' + fkm(routeInfo.legs[0].d) + ', ' + fmin(routeInfo.legs[0].t) + (routeInfo.est ? ' (estimativa; o servidor de rotas não respondeu)' : '') + '.'));
+  else if (!st) c.appendChild(el('p', 'muted', 'Cadastre a hospedagem desta região pela busca para ver trajeto e tempo até aqui.'));
+  var vw = el('div', 'row'); vw.appendChild(el('span', 'label', 'Tempo de visita (min)')); var vi = el('input'); vi.type = 'number'; vi.min = 0; vi.step = 15; vi.value = p.visit != null ? p.visit : 60; vi.id = 'visit'; vi.setAttribute('aria-label', 'Tempo de visita em minutos'); vi.addEventListener('change', function () { p.visit = Math.max(0, +vi.value || 0); save(); }); vw.appendChild(vi); c.appendChild(vw);
+  c.appendChild(field(p, 'price', 'Valores')); c.appendChild(field(p, 'tours', 'Passeios')); c.appendChild(field(p, 'tips', 'Dicas')); c.appendChild(field(p, 'care', 'Cuidados', 'care'));
+  c.appendChild(el('p', 'muted', 'Valores são referências aproximadas; confirmar antes de ir.'));
+  var r2 = el('div', 'row');
+  r2.appendChild(btn(editing ? 'Concluir edição' : 'Editar', 'small', function () { editing = !editing; render(false); if (editing) toast('Edite os textos. Para corrigir a posição, arraste o marcador escuro no mapa.'); }));
+  r2.appendChild(btn('Voltar à lista', 'small', function () { sel = null; editing = false; routeInfo = null; render(false); }));
+  r2.appendChild(btn('Remover ponto', 'small', function () { S.places.splice(S.places.indexOf(p), 1); S.stops.forEach(function (s) { s.days.forEach(function (d) { if (d.route) d.route = d.route.filter(function (x) { return x !== p.id; }); }); }); sel = null; editing = false; save(); render(false); }));
+  c.appendChild(r2); root.appendChild(c);
+}
+function showTrip(st, p, m) { mode = m; toast('Calculando o trajeto…'); osrm([st, p], m).then(function (r) { routeInfo = r; routeFor = p.id; render(false); if (r.line.length > 1) map.fitBounds(L.latLngBounds(r.line).pad(0.2)); }); }
+function stayCard(root) {
+  if (area === 'all') return;
+  var c = el('div', 'card'), st = stay(); c.appendChild(el('p', 'eyebrow', 'Hospedagem em ' + stopName(area)));
+  if (st) { c.appendChild(el('h3', '', st.name)); var r = el('div', 'row'); r.appendChild(link('Ver no Google Maps', gSearch(sq(st)))); r.appendChild(btn('Remover hospedagem', 'small', function () { delete S.stays[area]; save(); render(false); })); c.appendChild(r); }
+  else c.appendChild(el('p', 'muted', 'Ainda sem hospedagem. Busque o hotel ou o endereço em cima do mapa e escolha "Definir como hospedagem".'));
+  root.appendChild(c);
+}
+
+function panelDia(root) {
+  var c = el('div', 'card');
+  if (area === 'all') { c.appendChild(el('p', 'muted', 'Escolha uma região acima para ver a rota de cada dia.')); root.appendChild(c); return; }
+  var ds = el('select'); ds.id = 'dsel'; ds.setAttribute('aria-label', 'Dia');
+  var o0 = el('option', '', 'Escolha o dia'); o0.value = ''; ds.appendChild(o0);
+  S.stops.forEach(function (s, si) { if (s.id !== area) return; s.days.forEach(function (d, di) { var o = el('option', '', d.title); o.value = si + ':' + di; if (o.value === dayKey) o.selected = true; ds.appendChild(o); }); });
+  ds.addEventListener('change', function () { dayKey = ds.value; routeInfo = null; render(false); });
+  c.appendChild(ds);
+  var day = curDay(), rp = routePts(), st = stay();
+  if (!day) { root.appendChild(c); return; }
+  if (!day.route) day.route = [];
+  var mr = el('div', 'row'); mr.appendChild(btn('A pé', mode === 'foot' ? 'small on' : 'small', function () { mode = 'foot'; routeInfo = null; render(false); })); mr.appendChild(btn('De carro', mode === 'car' ? 'small on' : 'small', function () { mode = 'car'; routeInfo = null; render(false); })); c.appendChild(mr);
+  var chain = rp.slice(); if (st) { chain.unshift(st); chain.push(st); }
+  var sig = mode + '|' + chain.map(function (x) { return x.lat + ',' + x.lon; }).join(';');
+  if (chain.length > 1 && (!routeInfo || routeFor !== sig)) { osrm(chain, mode).then(function (r) { routeInfo = r; routeFor = sig; if (tab === 'dia') { render(false); if (r.line.length > 1) map.fitBounds(L.latLngBounds(r.line).pad(0.15)); } }); }
+  var legs = routeInfo && routeFor === sig ? routeInfo.legs : null, ol = el('ol', 'legs'), move = 0, visit = 0;
+  if (st) { var l0 = el('li'); l0.appendChild(el('span', 'n h', 'H')); l0.appendChild(el('span', '', 'Saída: ' + st.name)); l0.appendChild(el('span')); ol.appendChild(l0); }
+  rp.forEach(function (p, i) {
+    var li = el('li'), leg = legs ? legs[st ? i : i - 1] : null; if (leg) move += leg.t; visit += (p.visit != null ? p.visit : 60);
+    li.appendChild(el('span', 'n', String(i + 1)));
+    var mid = el('div'); mid.appendChild(el('div', '', p.name)); mid.appendChild(el('div', 'muted', (leg ? fmin(leg.t) + ' de deslocamento (' + fkm(leg.d) + ') · ' : '') + 'visita de ' + fmin(p.visit != null ? p.visit : 60))); li.appendChild(mid);
+    var act = el('div', 'row');
+    if (i > 0) { var up = btn('↑', 'small', function () { day.route.splice(i - 1, 0, day.route.splice(i, 1)[0]); routeInfo = null; save(); render(false); }); up.setAttribute('aria-label', 'Subir ' + p.name); act.appendChild(up); }
+    var rm = btn('Tirar', 'small', function () { day.route.splice(day.route.indexOf(p.id), 1); routeInfo = null; save(); render(false); }); rm.setAttribute('aria-label', 'Tirar ' + p.name); act.appendChild(rm);
+    li.appendChild(act); ol.appendChild(li);
+  });
+  c.appendChild(ol);
+  if (legs && st && legs.length === rp.length + 1) move += legs[legs.length - 1].t;
+  if (!rp.length) c.appendChild(el('p', 'muted', 'Nenhum ponto neste dia. Adicione abaixo.'));
+  else if (legs) c.appendChild(el('p', '', 'Total do dia: ' + fmin(move + visit) + ' (' + fmin(move) + ' de deslocamento ' + (mode === 'foot' ? 'a pé' : 'de carro') + ' e ' + fmin(visit) + ' de visitas)' + (routeInfo.est ? '. Estimativa: o servidor de rotas não respondeu.' : '.')));
+  else if (chain.length > 1) c.appendChild(el('p', 'muted', 'Calculando a rota…'));
+  if (!st) c.appendChild(el('p', 'muted', 'Sem hospedagem cadastrada: a rota começa no primeiro ponto.'));
+  var rest = areaPts().filter(function (p) { return day.route.indexOf(p.id) < 0; });
+  if (rest.length) { var as = el('select'); as.id = 'addsel'; as.setAttribute('aria-label', 'Adicionar ponto ao dia'); var a0 = el('option', '', 'Adicionar ponto ao dia'); a0.value = ''; as.appendChild(a0); rest.forEach(function (p) { var o = el('option', '', p.name); o.value = p.id; as.appendChild(o); }); as.addEventListener('change', function () { if (as.value) { day.route.push(as.value); routeInfo = null; save(); render(false); } }); c.appendChild(as); }
+  if (rp.length) { var names = rp.map(gq), o = st ? sq(st) : names[0], d = st ? sq(st) : names[names.length - 1], way = st ? names : names.slice(1, -1); if (st || names.length > 1) { var gr = el('div', 'row'); gr.appendChild(link('Abrir a rota no Google Maps', gDir(o, d, way.slice(0, 9)), 'btn fill')); c.appendChild(gr); } }
+  root.appendChild(c);
+}
+
+function panelRoteiro(root) {
+  S.stops.forEach(function (s) {
+    if (area !== 'all' && s.id !== area) return;
+    var c = el('div', 'card'); c.appendChild(el('p', 'eyebrow', s.dates + ' · ' + s.nights)); c.appendChild(el('h2', '', s.name)); c.appendChild(el('p', 'muted', s.note));
+    s.days.forEach(function (d) { var dv = el('div', 'day'); dv.appendChild(el('h3', '', d.title)); d.items.forEach(function (it) { var a = el('div', 'act'); a.appendChild(el('b', '', it.t)); a.appendChild(el('span', '', it.x)); dv.appendChild(a); }); c.appendChild(dv); });
+    root.appendChild(c);
+  });
+}
+function panelMais(root) {
+  var c = el('div', 'card'); c.appendChild(el('h2', '', 'Dados do grupo'));
+  c.appendChild(el('p', 'muted', 'Por enquanto as alterações ficam salvas só neste aparelho. Para passar a outra pessoa, copie os dados aqui e peça para ela colar no mesmo campo.'));
+  var ta = el('textarea'); ta.rows = 4; ta.id = 'dados'; ta.setAttribute('aria-label', 'Dados do roteiro'); ta.placeholder = 'Cole aqui os dados recebidos'; c.appendChild(ta);
+  var r = el('div', 'row');
+  r.appendChild(btn('Copiar meus dados', 'small', function () { var t = JSON.stringify(S); ta.value = t; ta.select(); if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toast('Dados copiados.'); }, function () { toast('Selecione o texto do campo e copie.'); }); }));
+  r.appendChild(btn('Carregar dados colados', 'small', function () { try { var o = JSON.parse(ta.value); if (!o.stops || !o.places) throw 0; S = o; if (!S.stays) S.stays = {}; save(); sel = null; dayKey = ''; routeInfo = null; render(true); toast('Dados carregados.'); } catch (e) { toast('O texto colado não é um roteiro válido.'); } }));
+  r.appendChild(btn('Voltar ao roteiro original', 'small', function () { S = JSON.parse(JSON.stringify(BASE)); save(); sel = null; dayKey = ''; routeInfo = null; render(true); toast('Roteiro original restaurado.'); }));
+  c.appendChild(r); root.appendChild(c);
+  var c2 = el('div', 'card'); c2.appendChild(el('h2', '', 'Antes de viajar')); (S.alerts || []).concat(S.docs || []).forEach(function (a) { c2.appendChild(el('p', '', a.x)); }); root.appendChild(c2);
+  var c3 = el('div', 'card'); c3.appendChild(el('h2', '', 'Voos internos a comprar')); (S.flights || []).forEach(function (f) { var lab = el('label', 'row'); var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!f.done; cb.addEventListener('change', function () { f.done = cb.checked; save(); }); lab.appendChild(cb); lab.appendChild(el('span', '', f.date + ' · ' + f.route + ' · ' + f.time + ' · ' + f.price)); c3.appendChild(lab); }); root.appendChild(c3);
+  var c4 = el('div', 'card'); c4.appendChild(el('h2', '', 'Checklist')); (S.checklist || []).forEach(function (k) { var lab = el('label', 'row'); var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!k.done; cb.addEventListener('change', function () { k.done = cb.checked; save(); }); lab.appendChild(cb); lab.appendChild(el('span', '', k.x)); c4.appendChild(lab); }); root.appendChild(c4);
+  root.appendChild(el('p', 'muted', 'Mapa e dados: © colaboradores do OpenStreetMap. Busca: Photon (Komoot). Rotas: OSRM, servidor da FOSSGIS.'));
+}
+
+function render(fit) {
+  renderChips();
+  var root = document.getElementById('panel'); root.textContent = '';
+  if (tab === 'ponto') panelPonto(root); else if (tab === 'dia') panelDia(root); else if (tab === 'roteiro') panelRoteiro(root); else panelMais(root);
+  drawMap(fit);
+}
+
+/* Busca por nome: Photon, uma consulta por envio. */
+function nearestStop(lat, lon) { var best = S.stops[0].id, bd = 1e9; S.stops.forEach(function (s) { var ps = S.places.filter(function (p) { return p.area === s.id; }); ps.forEach(function (p) { var d = km(p, { lat: lat, lon: lon }); if (d < bd) { bd = d; best = s.id; } }); }); return best; }
+function showFound() {
+  var box = document.getElementById('results'); box.textContent = ''; if (!found) return;
+  var b = el('div', 'box'); b.appendChild(el('strong', '', found.label));
+  var rs = el('select'); rs.id = 'fregion'; rs.setAttribute('aria-label', 'Região'); S.stops.forEach(function (s) { var o = el('option', '', s.name); o.value = s.id; if (s.id === found.area) o.selected = true; rs.appendChild(o); }); rs.addEventListener('change', function () { found.area = rs.value; }); b.appendChild(rs);
+  var r = el('div', 'row');
+  r.appendChild(btn('Adicionar como ponto', 'small primary', function () { var id = 'n' + S.places.length + '-' + Math.round(found.lat * 1000) + '-' + Math.round(found.lon * 1000); S.places.push({ id: id, area: found.area, name: found.name, lat: found.lat, lon: found.lon, q: found.label, price: '', tours: '', tips: '', care: '', visit: 60 }); area = found.area; sel = id; tab = 'ponto'; editing = true; found = null; box.textContent = ''; save(); render(false); toast('Ponto adicionado. Preencha valores e dicas.'); }));
+  r.appendChild(btn('Definir como hospedagem', 'small', function () { S.stays[found.area] = { name: found.label, lat: found.lat, lon: found.lon }; area = found.area; found = null; box.textContent = ''; routeInfo = null; save(); render(true); toast('Hospedagem definida.'); }));
+  r.appendChild(btn('Fechar', 'small', function () { found = null; box.textContent = ''; drawMap(false); }));
+  b.appendChild(r); box.appendChild(b);
+}
+function doSearch(e) {
+  e.preventDefault(); var q = document.getElementById('q').value.trim(), box = document.getElementById('results'); if (q.length < 3) return;
+  box.textContent = ''; box.appendChild(el('div', 'box', 'Buscando…'));
+  var ctr = map.getCenter();
+  fetch('https://photon.komoot.io/api/?limit=6&q=' + encodeURIComponent(q) + '&lat=' + ctr.lat.toFixed(3) + '&lon=' + ctr.lng.toFixed(3)).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) {
+    box.textContent = ''; var fs = (j.features || []).filter(function (f) { return f.geometry && f.geometry.coordinates; });
+    if (!fs.length) { box.appendChild(el('div', 'box', 'Nada encontrado. Tente o nome em inglês ou com a cidade.')); return; }
+    fs.forEach(function (f) {
+      var p = f.properties || {}, name = p.name || p.street || q, label = [name, p.city || p.county || p.state, p.country].filter(Boolean).join(', ');
+      box.appendChild(btn(label, '', function () { var lon = f.geometry.coordinates[0], lat = f.geometry.coordinates[1]; found = { name: name, label: label, lat: lat, lon: lon, area: area !== 'all' ? area : nearestStop(lat, lon) }; map.setView([lat, lon], 16); showFound(); drawMap(false); }));
+    });
+  }).catch(function () { box.textContent = ''; box.appendChild(el('div', 'box', 'A busca não respondeu. Tente de novo em instantes.')); });
+}
+
+function start(base) {
+  BASE = base; var stored = null; try { stored = JSON.parse(localStorage.getItem(KEY)); } catch (e) { stored = null; }
+  S = stored && stored.stops && stored.places ? stored : JSON.parse(JSON.stringify(base)); if (!S.stays) S.stays = {};
+  map = L.map('map', { zoomControl: true }).setView([15, 103], 5);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+  lines = L.layerGroup().addTo(map); pins = L.layerGroup().addTo(map);
+  document.getElementById('sform').addEventListener('submit', doSearch);
+  render(true);
+}
+fetch('roteiro-dados.json').then(function (r) { return r.json(); }).then(start).catch(function () { document.getElementById('panel').textContent = 'Não foi possível carregar os dados do roteiro. Recarregue a página.'; });
+</script>
+</body>
+</html>
