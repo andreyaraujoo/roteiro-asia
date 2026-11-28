@@ -550,7 +550,7 @@ function start(base) {
   lines = L.layerGroup().addTo(map); pins = L.layerGroup().addTo(map);
   document.getElementById('sform').addEventListener('submit', doSearch);
   render(true);
-  fetch('firebase-config.json').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (cfg) {
+  fetch('firebase-config.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (cfg) {
     if (!cfg || !cfg.databaseURL || !window.firebase) return;
     window.firebase.initializeApp(cfg); window.FB = window.firebase.database();
     var mi = location.hash.match(/^#c-([a-z0-9]{16})-([a-z0-9]{16})$/); if (mi) { pendingInv = { trip: mi[1], code: mi[2] }; history.replaceState(null, '', location.pathname + location.search); tab = 'viagens'; }
@@ -567,7 +567,7 @@ function start(base) {
     if (tab === 'mais') render(false);
   }).catch(function () {});
 }
-fetch('roteiro-dados.json').then(function (r) { return r.json(); }).then(start).catch(function () { document.getElementById('panel').textContent = 'Não foi possível carregar os dados do roteiro. Recarregue a página.'; });
+fetch('roteiro-dados.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(start).catch(function () { document.getElementById('panel').textContent = 'Não foi possível carregar os dados do roteiro. Recarregue a página.'; });
 </script>
 </body>
 </html>
