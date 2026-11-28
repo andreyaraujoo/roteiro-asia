@@ -158,15 +158,17 @@ function renderChips() {
 /* Foto do ponto: imagem principal do artigo da Wikipedia encontrado pelo nome. */
 var photos = {}; try { photos = JSON.parse(localStorage.getItem(KEY + '-fotos')) || {}; } catch (e) { photos = {}; }
 function photoBox(p) {
-  var box = el('div'), key = p.id + '|' + (p.q || p.name);
+  var WIKI = { p16: 'Tràng An Scenic Landscape Complex', p17: 'Tam Cốc – Bích Động', p20: '-', p21: '-', p22: 'Ao Nang' };
+  var wq = WIKI[p.id] || p.q || p.name, box = el('div'), key = p.id + '|' + wq;
   function show(ph) {
     box.textContent = ''; if (!ph || !ph.src || !/^https:\/\//.test(ph.src)) return;
     var im = el('img', 'photo'); im.src = ph.src; im.alt = 'Foto: ' + p.name; im.loading = 'lazy'; im.addEventListener('error', function () { box.textContent = ''; }); box.appendChild(im);
     var cr = el('p', 'credit', 'Foto: '); if (ph.page && /^https:\/\//.test(ph.page)) { var a = el('a', '', ph.title ? 'Wikipedia, ' + ph.title : 'fonte'); a.href = ph.page; a.target = '_blank'; a.rel = 'noopener'; cr.appendChild(a); cr.appendChild(document.createTextNode(' (autor e licença na página)')); } else cr.appendChild(document.createTextNode('link informado pelo grupo')); box.appendChild(cr);
   }
   if (p.img) { show({ src: p.img }); return box; }
+  if (wq === '-') return box;
   if (photos[key]) { show(photos[key]); return box; }
-  var q = (p.q || p.name).replace(/[()]/g, ' ');
+  var q = wq.replace(/[()]/g, ' ');
   fetch('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=1&gsrsearch=' + encodeURIComponent(q) + '&prop=pageimages%7Cinfo&piprop=thumbnail&pithumbsize=640&inprop=url').then(function (r) { return r.json(); }).then(function (j) {
     var pages = j.query && j.query.pages ? j.query.pages : {}, pg = pages[Object.keys(pages)[0]];
     var ph = pg && pg.thumbnail ? { src: pg.thumbnail.source, page: pg.fullurl, title: pg.title } : { src: '' };
