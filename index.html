@@ -65,7 +65,7 @@ ol.legs li{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:
 </head>
 <body>
 <header>
-  <h1>Roteiro Tailândia e Vietnã</h1>
+  <h1 id="ttl">Roteiro de viagem</h1>
   <div class="chips" id="chips"></div>
 </header>
 <div id="mapwrap">
@@ -117,6 +117,65 @@ function joinGroup(code, seed) {
 }
 document.addEventListener('focusout', function () { setTimeout(function () { if (pendingRemote) { var ae = document.activeElement; if (!(ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT'))) { var v = pendingRemote; pendingRemote = null; if (v.t > lastT) applyRemote(v); } } }, 300); });
 function leaveGroup() { if (fbRef) fbRef.off(); fbRef = null; group = ''; groupState = 'off'; try { localStorage.removeItem(KEY + '-grupo'); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
+/* Roteiro criado por IA: o site gera o pedido, a pessoa cola a resposta e o site confere antes de usar. */
+function aiPrompt(dest, when, who, pace, flights) {
+  return 'Monte um roteiro de viagem e responda SOMENTE com um JSON válido, sem texto antes ou depois e sem bloco de código.\n\n' +
+    'Viagem: ' + dest + '\nDatas ou duração: ' + when + '\nQuem viaja: ' + who + '\nRitmo: ' + pace + '\n' +
+    (flights ? 'Passagens já compradas (use estas datas e horários como fixos): ' + flights + '\n' : 'Passagens ainda não compradas: sugira a melhor ordem das cidades e o que comprar.\n') +
+    '\nRegras:\n- Texto em português do Brasil, frases curtas.\n- Divida a viagem em bases (cidades onde se dorme), com 3 a 6 pontos turísticos por base.\n- Latitude e longitude em graus decimais, o mais exatas que souber.\n- "q" é o nome do lugar como buscar no Google Maps, em inglês, com a cidade.\n- Valores na moeda local, sempre como aproximados.\n- Em "docs", liste documentos, vistos e vacinas para brasileiros, dizendo que é preciso confirmar na fonte oficial.\n- Em "checklist", liste tarefas com prazo antes da viagem.\n- Não invente números de voo nem reservas.\n\n' +
+    'Formato exato:\n{"title":"Nome da viagem","subtitle":"Resumo em uma frase","facts":"Chegada, saída e fuso","alerts":[{"x":"alerta importante"}],' +
+    '"stops":[{"id":"cidade-1","name":"Nome da base","dates":"8 a 11 fev","nights":"3 noites","note":"Onde ficar e clima","days":[{"title":"Seg 08/02 · Tema do dia","items":[{"t":"08:30","x":"Atividade"}],"route":["p1","p2"]}]}],' +
+    '"places":[{"id":"p1","area":"cidade-1","name":"Nome do ponto","lat":0.0,"lon":0.0,"q":"Place name, City","price":"Valores","tours":"Passeios","tips":"Dicas","care":"Cuidados","visit":90}],' +
+    '"flights":[{"date":"Seg 08/02","route":"Origem → Destino","time":"Horário ou faixa","price":"Estimativa","done":false}],' +
+    '"docs":[{"x":"Documento ou exigência"}],"checklist":[{"x":"Tarefa com prazo","done":false}]}\n\n' +
+    'Cada "area" de um ponto deve ser o "id" de uma base. Cada item de "route" deve ser o "id" de um ponto da mesma base, na ordem de visita do dia.';
+}
+function cleanTrip(text) {
+  var a = text.indexOf('{'), b = text.lastIndexOf('}'); if (a < 0 || b <= a) throw new Error('Não encontrei um roteiro no texto colado.');
+  var o; try { o = JSON.parse(text.slice(a, b + 1)); } catch (e) { throw new Error('A resposta veio incompleta ou com erro de formato. Peça à IA para reenviar só o JSON.'); }
+  var str = function (v, n) { return String(v == null ? '' : v).slice(0, n || 600); }, arr = function (v) { return Array.isArray(v) ? v : []; };
+  var stops = arr(o.stops).slice(0, 15), places = arr(o.places).slice(0, 150); if (!stops.length) throw new Error('O roteiro não tem nenhuma base.');
+  var sid = {}, pid = {}, T = { origem: 'ia', v: 1, title: str(o.title, 80) || 'Nova viagem', subtitle: str(o.subtitle, 300), facts: str(o.facts, 300), stays: {}, notes: [] };
+  T.alerts = arr(o.alerts).slice(0, 10).map(function (x) { return { x: str(x && x.x) }; }).filter(function (x) { return x.x; });
+  T.docs = arr(o.docs).slice(0, 20).map(function (x) { return { x: str(x && x.x) }; }).filter(function (x) { return x.x; });
+  T.checklist = arr(o.checklist).slice(0, 30).map(function (x) { return { x: str(x && x.x), done: false }; }).filter(function (x) { return x.x; });
+  T.flights = arr(o.flights).slice(0, 20).map(function (f) { f = f || {}; return { date: str(f.date, 40), route: str(f.route, 120), time: str(f.time, 120), price: str(f.price, 60), done: false }; });
+  stops.forEach(function (s, i) { sid[str(s.id, 60)] = 'b' + (i + 1); });
+  T.places = []; places.forEach(function (p) {
+    p = p || {}; var lat = Number(p.lat), lon = Number(p.lon), ar = sid[str(p.area, 60)];
+    if (!ar || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 85 || Math.abs(lon) > 180 || (lat === 0 && lon === 0) || !str(p.name)) return;
+    var id = 'i' + (T.places.length + 1); pid[str(p.id, 60)] = id;
+    T.places.push({ id: id, area: ar, name: str(p.name, 90), lat: lat, lon: lon, q: str(p.q, 120), price: str(p.price), tours: str(p.tours), tips: str(p.tips), care: str(p.care), visit: Math.max(0, Math.min(600, Math.round(Number(p.visit) || 60))) });
+  });
+  if (!T.places.length) throw new Error('O roteiro não tem pontos com posição válida.');
+  T.stops = stops.map(function (s, i) {
+    return { id: 'b' + (i + 1), name: str(s.name, 60) || 'Base ' + (i + 1), dates: str(s.dates, 40), nights: str(s.nights, 40), note: str(s.note),
+      days: arr(s.days).slice(0, 20).map(function (d) { d = d || {}; return { title: str(d.title, 90) || 'Dia', items: arr(d.items).slice(0, 15).map(function (it) { it = it || {}; return { t: str(it.t, 8), x: str(it.x) }; }).filter(function (it) { return it.x; }), route: arr(d.route).map(function (r) { return pid[str(r, 60)]; }).filter(function (r, k, all) { var pl = r && T.places.filter(function (p) { return p.id === r; })[0]; return pl && pl.area === 'b' + (i + 1) && all.indexOf(r) === k; }) }; }) };
+  });
+  return T;
+}
+function aiCard(root) {
+  var c = el('div', 'card'); c.appendChild(el('h2', '', 'Criar roteiro com IA'));
+  c.appendChild(el('p', 'muted', 'Preencha, copie o pedido e cole no Claude ou em outra IA. Depois cole a resposta aqui: o site confere e monta o roteiro. Não inclua dados pessoais nem código de reserva.'));
+  function inp(id, ph, multi) { var n = el(multi ? 'textarea' : 'input'); if (!multi) n.type = 'text'; else n.rows = 2; n.id = id; n.placeholder = ph; n.setAttribute('aria-label', ph); try { n.value = sessionStorage.getItem(id) || ''; } catch (e) {} n.addEventListener('input', function () { try { sessionStorage.setItem(id, n.value); } catch (e) {} }); c.appendChild(n); return n; }
+  var d = inp('ia-dest', 'Destino (ex.: Nordeste do Brasil, de Recife a Maceió)'), w = inp('ia-when', 'Datas ou duração (ex.: 10 a 20 de julho, ou 10 dias em julho)');
+  var who = el('select'); who.id = 'ia-who'; who.setAttribute('aria-label', 'Quem viaja'); ['Casal', 'Família com crianças', 'Grupo de amigos', 'Uma pessoa', 'Família com idosos'].forEach(function (x) { who.appendChild(el('option', '', x)); }); c.appendChild(who);
+  var pace = el('select'); pace.id = 'ia-pace'; pace.setAttribute('aria-label', 'Ritmo'); ['Ritmo moderado', 'Ritmo tranquilo, com tempo livre', 'Ritmo intenso, ver o máximo'].forEach(function (x) { pace.appendChild(el('option', '', x)); }); c.appendChild(pace);
+  var fl = inp('ia-voos', 'Já comprou passagens? Cole datas, horários e aeroportos. Se não, deixe vazio.', true);
+  c.appendChild(btn('1. Copiar pedido para a IA', 'primary', function () {
+    if (d.value.trim().length < 3 || w.value.trim().length < 3) { toast('Informe o destino e as datas ou a duração.'); return; }
+    var t = aiPrompt(d.value.trim(), w.value.trim(), who.value, pace.value, fl.value.trim()); ans.placeholder = 'Pedido copiado. Cole aqui a resposta da IA';
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toast('Pedido copiado. Cole na IA e traga a resposta.'); }, function () { ans.value = t; ans.select(); toast('Copie o texto do campo abaixo e cole na IA.'); }); else { ans.value = t; ans.select(); }
+  }));
+  var ans = el('textarea'); ans.rows = 4; ans.id = 'ia-resp'; ans.placeholder = '2. Cole aqui a resposta da IA'; ans.setAttribute('aria-label', 'Resposta da IA'); c.appendChild(ans);
+  c.appendChild(btn('3. Conferir e usar este roteiro', '', function () {
+    var T; try { T = cleanTrip(ans.value); } catch (e) { toast(e.message); return; }
+    var nd = T.stops.reduce(function (n, s) { return n + s.days.length; }, 0);
+    if (!sure('"' + T.title + '": ' + T.stops.length + ' bases, ' + nd + ' dias e ' + T.places.length + ' pontos.\n\nUsar este roteiro no lugar do atual' + (group ? ', para todo o grupo?' : '?'))) return;
+    S = T; area = 'all'; sel = null; dayKey = ''; routeInfo = null; tab = 'roteiro'; save(); render(true); toast('Roteiro criado. Confira posições e valores, que vêm aproximados.');
+  }));
+  root.appendChild(c);
+}
 function groupCard(root) {
   var c = el('div', 'card'); c.appendChild(el('h2', '', 'Roteiro do grupo'));
   if (!window.FB) { c.appendChild(el('p', 'muted', 'A edição em grupo ainda não foi ligada neste site. Por enquanto, use copiar e colar os dados, mais abaixo.')); root.appendChild(c); return; }
@@ -144,6 +203,7 @@ function km(a, b) { var r = Math.PI / 180, dl = (b.lat - a.lat) * r, dn = (b.lon
 function fkm(x) { return (x < 10 ? x.toFixed(1) : String(Math.round(x))).replace('.', ',') + ' km'; }
 function fmin(m) { m = Math.max(1, Math.round(m)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); }
 function gq(p) { return p.q ? p.q : p.lat + ',' + p.lon; }
+function sure(t) { return window.confirm(t); }
 function sq(s) { return s.lat + ',' + s.lon; }
 function gSearch(q) { return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q); }
 function gDir(o, d, way, m) { return 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(o) + '&destination=' + encodeURIComponent(d) + (way && way.length ? '&waypoints=' + way.map(encodeURIComponent).join('%7C') : '') + (m ? '&travelmode=' + m : ''); }
@@ -202,7 +262,7 @@ function renderChips() {
 var photos = {}; try { photos = JSON.parse(localStorage.getItem(KEY + '-fotos')) || {}; } catch (e) { photos = {}; }
 function photoBox(p) {
   var WIKI = { p16: 'Tràng An Scenic Landscape Complex', p17: 'Tam Cốc – Bích Động', p20: '-', p21: '-', p22: 'Ao Nang' };
-  var wq = WIKI[p.id] || p.q || p.name, box = el('div'), key = p.id + '|' + wq;
+  var wq = (S.origem ? '' : WIKI[p.id]) || p.q || p.name, box = el('div'), key = p.id + '|' + wq;
   function show(ph) {
     box.textContent = ''; if (!ph || !ph.src || !/^https:\/\//.test(ph.src)) return;
     var im = el('img', 'photo'); im.src = ph.src; im.alt = 'Foto: ' + p.name; im.loading = 'lazy'; im.addEventListener('error', function () { box.textContent = ''; }); box.appendChild(im);
@@ -251,14 +311,14 @@ function panelPonto(root) {
   var r2 = el('div', 'row');
   r2.appendChild(btn(editing ? 'Concluir edição' : 'Editar', 'small', function () { editing = !editing; render(false); if (editing) toast('Edite os textos. Para corrigir a posição, arraste o marcador escuro no mapa.'); }));
   r2.appendChild(btn('Voltar à lista', 'small', function () { sel = null; editing = false; routeInfo = null; render(false); }));
-  r2.appendChild(btn('Remover ponto', 'small', function () { S.places.splice(S.places.indexOf(p), 1); S.stops.forEach(function (s) { s.days.forEach(function (d) { if (d.route) d.route = d.route.filter(function (x) { return x !== p.id; }); }); }); sel = null; editing = false; save(); render(false); }));
+  r2.appendChild(btn('Remover ponto', 'small', function () { if (!sure('Remover "' + p.name + '"? Ele sai também das rotas dos dias' + (group ? ', para todo o grupo.' : '.'))) return; S.places.splice(S.places.indexOf(p), 1); S.stops.forEach(function (s) { s.days.forEach(function (d) { if (d.route) d.route = d.route.filter(function (x) { return x !== p.id; }); }); }); sel = null; editing = false; save(); render(false); }));
   c.appendChild(r2); root.appendChild(c);
 }
 function showTrip(st, p, m) { mode = m; toast('Calculando o trajeto…'); osrm([st, p], m).then(function (r) { routeInfo = r; routeFor = p.id; render(false); if (r.line.length > 1) map.fitBounds(L.latLngBounds(r.line).pad(0.2)); }); }
 function stayCard(root) {
   if (area === 'all') return;
   var c = el('div', 'card'), st = stay(); c.appendChild(el('p', 'eyebrow', 'Hospedagem em ' + stopName(area)));
-  if (st) { c.appendChild(el('h3', '', st.name)); var r = el('div', 'row'); r.appendChild(link('Ver no Google Maps', gSearch(sq(st)))); r.appendChild(btn('Remover hospedagem', 'small', function () { delete S.stays[area]; save(); render(false); })); c.appendChild(r); }
+  if (st) { c.appendChild(el('h3', '', st.name)); var r = el('div', 'row'); r.appendChild(link('Ver no Google Maps', gSearch(sq(st)))); r.appendChild(btn('Remover hospedagem', 'small', function () { if (!sure('Remover a hospedagem desta região?')) return; delete S.stays[area]; save(); render(false); })); c.appendChild(r); }
   else c.appendChild(el('p', 'muted', 'Ainda sem hospedagem. Busque o hotel ou o endereço em cima do mapa e escolha "Definir como hospedagem".'));
   root.appendChild(c);
 }
@@ -311,6 +371,7 @@ function panelRoteiro(root) {
 }
 function panelMais(root) {
   groupCard(root);
+  aiCard(root);
   var ch = el('div', 'card'); ch.appendChild(el('h2', '', 'Como usar'));
   [['Adicionar um ponto', 'Digite o nome do lugar na busca em cima do mapa, toque em Buscar e escolha o resultado. Confira a região e toque em Adicionar como ponto. Se não achar, tente o nome em inglês ou com a cidade junto.'],
    ['Retirar um ponto', 'Toque no ponto no mapa ou na lista da aba Pontos e, no fim da ficha, toque em Remover ponto. Ele sai também das rotas dos dias. Não há confirmação.'],
@@ -319,6 +380,7 @@ function panelMais(root) {
    ['Rota do dia', 'Escolha a região e o dia. Tirar remove o ponto só daquele dia, a seta muda a ordem e o campo Adicionar ponto ao dia inclui outro ponto da região.'],
    ['Fotos', 'Cada ponto mostra a foto principal do artigo da Wikipedia encontrado pelo nome. Se a foto não combinar, toque em Editar e cole o link de outra imagem.'],
    ['Idioma do mapa', 'O botão de camadas, no canto inferior direito do mapa, troca entre nomes em inglês e nomes no idioma local. A escolha fica salva neste aparelho.'],
+   ['Criar outro roteiro', 'Em Criar roteiro com IA, nesta aba, preencha destino e datas, copie o pedido, cole numa IA e traga a resposta. O roteiro novo substitui o atual.'],
    ['Compartilhar', 'Em Roteiro do grupo, no alto desta aba, crie o link do grupo e mande para quem vai viajar. Sem o grupo, as alterações ficam salvas só neste aparelho.']
   ].forEach(function (x) { var w = el('div'); w.appendChild(el('p', 'label', x[0])); w.appendChild(el('p', '', x[1])); ch.appendChild(w); });
   root.appendChild(ch);
@@ -327,8 +389,8 @@ function panelMais(root) {
   var ta = el('textarea'); ta.rows = 4; ta.id = 'dados'; ta.setAttribute('aria-label', 'Dados do roteiro'); ta.placeholder = 'Cole aqui os dados recebidos'; c.appendChild(ta);
   var r = el('div', 'row');
   r.appendChild(btn('Copiar meus dados', 'small', function () { var t = JSON.stringify(S); ta.value = t; ta.select(); if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toast('Dados copiados.'); }, function () { toast('Selecione o texto do campo e copie.'); }); }));
-  r.appendChild(btn('Carregar dados colados', 'small', function () { try { var o = JSON.parse(ta.value); if (!o.stops || !o.places) throw 0; S = o; if (!S.stays) S.stays = {}; save(); sel = null; dayKey = ''; routeInfo = null; render(true); toast('Dados carregados.'); } catch (e) { toast('O texto colado não é um roteiro válido.'); } }));
-  r.appendChild(btn('Voltar ao roteiro original', 'small', function () { S = JSON.parse(JSON.stringify(BASE)); save(); sel = null; dayKey = ''; routeInfo = null; render(true); toast('Roteiro original restaurado.'); }));
+  r.appendChild(btn('Carregar dados colados', 'small', function () { try { var o = JSON.parse(ta.value); if (!o.stops || !o.places) throw 0; if (!sure('Substituir o roteiro atual pelos dados colados' + (group ? ', para todo o grupo?' : '?'))) return; S = o; if (!S.stays) S.stays = {}; save(); sel = null; dayKey = ''; routeInfo = null; render(true); toast('Dados carregados.'); } catch (e) { toast('O texto colado não é um roteiro válido.'); } }));
+  r.appendChild(btn('Voltar ao roteiro original', 'small', function () { if (!sure('Voltar ao roteiro original da Tailândia e Vietnã? Todas as alterações serão apagadas' + (group ? ', para todo o grupo.' : ' neste aparelho.'))) return; S = JSON.parse(JSON.stringify(BASE)); save(); sel = null; dayKey = ''; routeInfo = null; render(true); toast('Roteiro original restaurado.'); }));
   c.appendChild(r); root.appendChild(c);
   var c2 = el('div', 'card'); c2.appendChild(el('h2', '', 'Antes de viajar')); (S.alerts || []).concat(S.docs || []).forEach(function (a) { c2.appendChild(el('p', '', a.x)); }); root.appendChild(c2);
   var c3 = el('div', 'card'); c3.appendChild(el('h2', '', 'Voos internos a comprar')); (S.flights || []).forEach(function (f) { var lab = el('label', 'row'); var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!f.done; cb.addEventListener('change', function () { f.done = cb.checked; save(); }); lab.appendChild(cb); lab.appendChild(el('span', '', f.date + ' · ' + f.route + ' · ' + f.time + ' · ' + f.price)); c3.appendChild(lab); }); root.appendChild(c3);
@@ -337,6 +399,7 @@ function panelMais(root) {
 }
 
 function render(fit) {
+  var tt = S.title || 'Roteiro de viagem'; document.getElementById('ttl').textContent = tt; document.title = tt;
   renderChips();
   var root = document.getElementById('panel'); root.textContent = '';
   if (tab === 'ponto') panelPonto(root); else if (tab === 'dia') panelDia(root); else if (tab === 'roteiro') panelRoteiro(root); else panelMais(root);
