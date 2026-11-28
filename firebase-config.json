@@ -1,3 +1,9 @@
 {
-  "databaseURL": "https://roteiro-asia-default-rtdb.firebaseio.com"
+  "apiKey": "AIzaSyCDr4aKO44Wk64vcKqvm2V-EoB8l1vdwCs",
+  "authDomain": "roteiro-asia.firebaseapp.com",
+  "databaseURL": "https://roteiro-asia-default-rtdb.firebaseio.com",
+  "projectId": "roteiro-asia",
+  "storageBucket": "roteiro-asia.firebasestorage.app",
+  "messagingSenderId": "486050715523",
+  "appId": "1:486050715523:web:09a60537abbd4c981208b6"
 }
