@@ -76,6 +76,8 @@ label.row{flex-wrap:nowrap;align-items:flex-start;min-height:44px;padding:4px 0}
 .seg.wide{align-self:stretch}
 .seg.wide button{flex:1;min-height:56px;padding:8px;line-height:1.25;font-size:15px}
 .trow{display:flex;gap:12px;align-items:center;width:100%;min-height:64px;padding:8px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;text-align:left;font-weight:400}
+.trowb{flex:1;min-width:0;display:flex;gap:12px;align-items:center;border:0;border-radius:0;background:transparent;text-align:left;font-weight:400;padding:0;min-height:48px}
+div.trow{gap:4px}
 .trow .name{font-family:var(--display);font-size:20px;line-height:1.2;display:block}
 .trow .muted{display:block}
 .thumb{width:48px;height:48px;border-radius:var(--r);background:var(--photo);flex:0 0 auto;overflow:hidden}
@@ -141,10 +143,11 @@ ol.how{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px;fon
   <symbol id="i-bag" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M9 8V6a3 3 0 016 0v2"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.3c-.5-.9-1.5-1.4-2.8-1.4-1.700 0-2.900.8-2.900 2 0 2.900 5.900 1.300 5.900 4.200 0 1.200-1.300 2-3 2-1.400 0-2.500-.6-3-1.600M12 6.200v1.700M12 16.100v1.700"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l.8-3.800L16.200 4.800a1.800 1.800 0 012.600 0l.4.4a1.800 1.800 0 010 2.600L7.800 19.200 4 20zM14.500 6.500l3 3"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
 </svg>
 <header id="head">
-  <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h1 id="ttl">Roteiro de viagem</h1><button type="button" id="conta" class="small primary" style="flex:0 0 auto;display:none">Entrar</button></div>
+  <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h1 id="ttl" class="grow">Roteiro de viagem</h1><button type="button" id="lapis" class="ib" style="flex:0 0 auto;display:none" aria-label="Gerenciar viagem: renomear, sair ou excluir"><svg class="i" aria-hidden="true"><use href="#i-pen"/></svg></button><button type="button" id="conta" class="small primary" style="flex:0 0 auto;display:none">Entrar</button></div>
   <div class="chips" id="chips"></div>
 </header>
 <div id="mapwrap">
@@ -203,7 +206,7 @@ function openTrip(id) {
   if (!window.FB || !user || !id) return;
   tripId = id; group = ''; invite = ''; members = null; exp = null; pays = null; tpeople = null; eedit = ''; ef = null; try { localStorage.setItem(KEY + '-trip', id); localStorage.removeItem(KEY + '-grupo'); } catch (e) {} if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   connect('trips/' + id, false);
-  myRole = ''; window.FB.ref('trips/' + id + '/members/' + user.uid + '/role').once('value').then(function (s) { if (tripId === id) { myRole = s.val() || ''; if (tab === 'viagens') render(false); } }).catch(function () {});
+  myRole = ''; window.FB.ref('trips/' + id + '/members/' + user.uid + '/role').once('value').then(function (s) { if (tripId === id) { myRole = s.val() || ''; if (tab === 'viagens' || tab === 'gerenciar') render(false); } }).catch(function () {});
   window.FB.ref('trips/' + id + '/invite').once('value').then(function (s) { if (tripId === id) { invite = s.val() || ''; if (tab === 'viagens') render(false); } }).catch(function () {});
 }
 function connect(path, seed) {
@@ -698,8 +701,8 @@ function panelViagens(root) {
     if (!myTrips) l.appendChild(el('p', 'muted', 'Carregando…'));
     else if (!myTrips.filter(function (t) { return !t.gone && !t.dead; }).length) l.appendChild(el('p', 'muted', 'Você ainda não tem viagens na conta. Crie a primeira abaixo ou abra um link de convite.'));
     else myTrips.filter(function (t) { return !t.gone && !t.dead; }).forEach(function (t) {
-      var open = t.id === tripId, b = btn('', 'trow', function () { if (!open) { openTrip(t.id); area = 'all'; sel = null; dayKey = ''; } go('ponto'); }), g = el('span', 'grow');
-      g.appendChild(el('span', 'name', t.title)); if (t.t) g.appendChild(el('span', 'muted', 'Alterada em ' + fdate(t.t))); b.appendChild(g); if (open) b.appendChild(el('span', 'tag', 'Aberta')); b.appendChild(icon('i-chev')); l.appendChild(b);
+      var open = t.id === tripId, row = el('div', 'trow'), b = btn('', 'trowb', function () { if (!open) { openTrip(t.id); area = 'all'; sel = null; dayKey = ''; } go('ponto'); }), g = el('span', 'grow');
+      g.appendChild(el('span', 'name', t.title)); if (t.t) g.appendChild(el('span', 'muted', 'Alterada em ' + fdate(t.t))); b.appendChild(g); if (open) b.appendChild(el('span', 'tag', 'Aberta')); row.appendChild(b); var pen = btn('', 'ib', function () { if (!open) { openTrip(t.id); area = 'all'; sel = null; dayKey = ''; } go('gerenciar'); }); pen.appendChild(icon('i-pen')); pen.setAttribute('aria-label', 'Gerenciar ' + t.title + ': renomear, sair ou excluir'); row.appendChild(pen); l.appendChild(row);
     });
     root.appendChild(l);
     if (pessoa === false) root.appendChild(el('p', 'care', invMsg || 'Você entrou, mas ainda não tem convite para o site. Peça o link de convite a quem te chamou e abra por ele. Com o convite você cria viagens e envia pedidos.'));
@@ -723,7 +726,6 @@ function panelViagens(root) {
     if (!members) s.appendChild(btn('Ver quem participa', 'small', function () { fbRef.child('members').once('value').then(function (x) { var v = x.val() || {}; members = Object.keys(v).map(function (k) { return { uid: k, role: v[k].role, label: (v[k].name || v[k].email || 'Sem nome') + (v[k].role === 'owner' ? ' (criou a viagem)' : '') }; }); render(false); }).catch(function () { toast('Não foi possível carregar.'); }); }));
     else members.forEach(function (m) { var w = el('div', 'row'); w.appendChild(el('span', 'grow', m.label)); if (myRole === 'owner' && m.role !== 'owner' && m.uid !== user.uid) w.appendChild(btn('Tirar da viagem', 'small danger', function () { if (!sure('Tirar ' + m.label + ' desta viagem? Troque também o link de convite, senão a pessoa consegue voltar.')) return; fbRef.child('members/' + m.uid).remove().then(function () { members = members.filter(function (x) { return x.uid !== m.uid; }); render(false); }).catch(function () { toast('Não foi possível tirar.'); }); })); s.appendChild(w); });
     root.appendChild(s);
-    manageCard(root);
   }
   if (fbRef || !accounts) groupCard(root);
   if (user && pessoa !== false) {
@@ -846,7 +848,7 @@ function renderChips() {
   });
   var n = document.getElementById('nav'), v = view(); n.textContent = '';
   [['viagens', 'Viagens', 'i-bag'], ['ponto', 'Mapa', 'i-pin'], ['roteiro', 'Roteiro', 'i-cal']].concat(S.custosOn ? [['custos', 'Custos', 'i-coin']] : []).concat([['prep', 'Preparação', 'i-list']]).forEach(function (x) {
-    var on = v === (x[0] === 'ponto' ? 'mapa' : x[0]) || (x[0] === 'viagens' && (v === 'ideias' || v === 'novidades' || v === 'sobre')), b = btn('', on ? 'on' : '', function () { go(x[0]); }); b.appendChild(icon(x[2])); b.appendChild(el('span', '', x[1])); if (on) b.setAttribute('aria-current', 'page'); n.appendChild(b);
+    var on = v === (x[0] === 'ponto' ? 'mapa' : x[0]) || (x[0] === 'viagens' && (v === 'ideias' || v === 'novidades' || v === 'sobre' || v === 'gerenciar')), b = btn('', on ? 'on' : '', function () { go(x[0]); }); b.appendChild(icon(x[2])); b.appendChild(el('span', '', x[1])); if (on) b.setAttribute('aria-current', 'page'); n.appendChild(b);
   });
 }
 
@@ -1159,14 +1161,21 @@ function panelDespesas(root) {
   root.appendChild(btn('Atualizar', 'small', function () { loadExp(); toast('Atualizando…'); }));
 }
 /* Gerenciar a viagem aberta: renomear, sair, mandar para a lixeira. */
+function panelGerenciar(root) {
+  var bar = el('div', 'wbar'), bk = btn('', 'ib', function () { go('viagens'); }); bk.appendChild(icon('i-back')); bk.setAttribute('aria-label', 'Voltar para Minhas viagens'); bar.appendChild(bk); bar.appendChild(el('strong', 'grow', 'Gerenciar viagem')); root.appendChild(bar);
+  root.appendChild(el('h1', 'big', S.title || 'Viagem'));
+  if (!myRole) { root.appendChild(el('p', 'muted', 'Carregando…')); return; }
+  root.appendChild(el('p', 'muted', myRole === 'owner' ? 'Você criou esta viagem.' : 'Você participa desta viagem como convidado.'));
+  manageCard(root);
+}
 function manageCard(root) {
-  var c = el('div', 'card'); c.appendChild(el('h3', '', 'Gerenciar esta viagem'));
+  var c = el('div', 'card');
   var ni = el('input'); ni.type = 'text'; ni.id = 'tnome'; ni.maxLength = 60; ni.value = S.title || ''; c.appendChild(fld('Nome da viagem', ni));
   c.appendChild(btn('Salvar nome', 'small primary', function () { var t = ni.value.trim(); if (t.length < 3) { toast('O nome precisa de pelo menos 3 letras.'); return; } if (t === S.title) { toast('O nome já é esse.'); return; } S.title = t; (myTrips || []).forEach(function (x) { if (x.id === tripId) x.title = t; }); save(); render(false); toast('Nome alterado para todos.'); }));
   if (myRole === 'owner') {
-    c.appendChild(btn('Mandar para a lixeira', 'small danger', function () { if (!sure('Mandar "' + (S.title || 'esta viagem') + '" para a lixeira? Ela some da lista de todos os participantes. Você pode restaurar depois, em Viagens.')) return; var id = tripId; window.FB.ref('trips/' + id + '/apagada').set({ t: Date.now(), por: who() }).then(function () { leaveGroup(); loadTrips(); render(false); toast('Viagem na lixeira.'); }).catch(function () { toast('Não foi possível. Se o erro continuar, falta publicar as regras novas no Firebase.'); }); }));
+    c.appendChild(btn('Mandar para a lixeira', 'small danger', function () { if (!sure('Mandar "' + (S.title || 'esta viagem') + '" para a lixeira? Ela some da lista de todos os participantes. Você pode restaurar depois, em Viagens.')) return; var id = tripId; window.FB.ref('trips/' + id + '/apagada').set({ t: Date.now(), por: who() }).then(function () { leaveGroup(); loadTrips(); go('viagens'); toast('Viagem na lixeira.'); }).catch(function () { toast('Não foi possível. Se o erro continuar, falta publicar as regras novas no Firebase.'); }); }));
   } else if (myRole) {
-    c.appendChild(btn('Sair desta viagem', 'small danger', function () { if (!sure('Sair de "' + (S.title || 'esta viagem') + '"? Ela some da sua lista e continua para os outros. Para voltar, você precisa de um convite novo.')) return; var id = tripId, uid = user.uid; window.FB.ref('trips/' + id + '/members/' + uid).remove().then(function () { return window.FB.ref('userTrips/' + uid + '/' + id).remove(); }).then(function () { leaveGroup(); loadTrips(); render(false); toast('Você saiu da viagem.'); }).catch(function () { toast('Não foi possível sair.'); }); }));
+    c.appendChild(btn('Sair desta viagem', 'small danger', function () { if (!sure('Sair de "' + (S.title || 'esta viagem') + '"? Ela some da sua lista e continua para os outros. Para voltar, você precisa de um convite novo.')) return; var id = tripId, uid = user.uid; window.FB.ref('trips/' + id + '/members/' + uid).remove().then(function () { return window.FB.ref('userTrips/' + uid + '/' + id).remove(); }).then(function () { leaveGroup(); loadTrips(); go('viagens'); toast('Você saiu da viagem.'); }).catch(function () { toast('Não foi possível sair.'); }); }));
   }
   root.appendChild(c);
 }
@@ -1209,12 +1218,14 @@ var lastView = '', needFit = false;
 function render(fit) {
   if (tab === 'nova' && !wz) tab = 'viagens';
   if (tab === 'custos' && !S.custosOn) tab = 'prep';
+  if (tab === 'gerenciar' && (!tripId || !user)) tab = 'viagens';
   var tt = S.title || 'Roteiro de viagem', v = view(); document.getElementById('ttl').textContent = tt; document.title = tt; document.body.dataset.view = v;
   document.getElementById('conta').style.display = accounts && !user ? '' : 'none';
+  document.getElementById('lapis').style.display = user && tripId ? '' : 'none';
   renderChips();
   var root = document.getElementById('panel'); root.textContent = '';
   if (v === 'mapa') mapTop(root);
-  if (tab === 'ponto') panelPonto(root); else if (tab === 'dia') panelDia(root); else if (tab === 'roteiro') panelRoteiro(root); else if (tab === 'viagens') panelViagens(root); else if (tab === 'nova') panelNova(root); else if (tab === 'ideias') panelIdeias(root); else if (tab === 'novidades') panelNovidades(root); else if (tab === 'sobre') panelSobre(root); else if (tab === 'custos') panelCustos(root); else panelPrep(root);
+  if (tab === 'ponto') panelPonto(root); else if (tab === 'dia') panelDia(root); else if (tab === 'roteiro') panelRoteiro(root); else if (tab === 'viagens') panelViagens(root); else if (tab === 'nova') panelNova(root); else if (tab === 'ideias') panelIdeias(root); else if (tab === 'novidades') panelNovidades(root); else if (tab === 'sobre') panelSobre(root); else if (tab === 'custos') panelCustos(root); else if (tab === 'gerenciar') panelGerenciar(root); else panelPrep(root);
   if (v !== 'mapa') { if (fit) needFit = true; lastView = v; return; }
   if (lastView !== 'mapa') { map.invalidateSize(); if (needFit) fit = true; }
   if (fit) needFit = false; lastView = v; drawMap(fit);
@@ -1269,6 +1280,7 @@ function start(base) {
   lines = L.layerGroup().addTo(map); pins = L.layerGroup().addTo(map);
   document.getElementById('sform').addEventListener('submit', doSearch);
   document.getElementById('conta').addEventListener('click', function () { go('viagens'); });
+  document.getElementById('lapis').addEventListener('click', function () { go('gerenciar'); });
   try { var w = JSON.parse(localStorage.getItem(KEY + '-wz')); if (w && w.step > 1 && Date.now() - w.at < 7200000) { wz = w; tab = 'nova'; } } catch (e) {}
   var me0 = location.hash.match(/^#entrar-([a-z0-9]{16,64})$/); if (me0) { sitePend = me0[1]; try { localStorage.setItem(KEY + '-entrar', sitePend); } catch (e) {} tab = 'sobre'; history.replaceState(null, '', location.pathname + location.search); }
   if (location.hash === '#admin') { wantAdmin = true; tab = 'viagens'; history.replaceState(null, '', location.pathname + location.search); }

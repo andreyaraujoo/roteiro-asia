@@ -18,9 +18,9 @@
     "t": "Renomear, sair e excluir viagem",
     "o": "Dá para mudar o nome da viagem, sair de uma viagem em que você foi convidado e, se foi você quem criou, mandar a viagem para a lixeira. Da lixeira ela pode ser restaurada ou apagada de vez.",
     "c": [
-      "Abra a viagem e vá em Viagens.",
-      "No cartão Gerenciar esta viagem, troque o nome e toque em Salvar nome.",
-      "No mesmo cartão ficam Sair desta viagem ou Mandar para a lixeira.",
+      "Em Viagens, toque no lápis ao lado do nome da viagem. O mesmo lápis aparece no topo do Mapa.",
+      "Troque o nome e toque em Salvar nome.",
+      "Na mesma tela ficam Sair desta viagem ou Mandar para a lixeira.",
       "A Lixeira aparece em Viagens só para quem criou a viagem."
     ],
     "go": "lista"
