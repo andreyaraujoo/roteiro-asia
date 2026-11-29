@@ -919,7 +919,7 @@ function drawMap(fit) {
 
 function icon(id) { var ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), u = document.createElementNS(ns, 'use'); s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '#' + id); s.appendChild(u); return s; }
 function view() { return tab === 'ponto' || tab === 'dia' ? 'mapa' : tab; }
-function go(t) { tab = t; routeInfo = null; editing = false; render(false); document.getElementById('panel').scrollTop = 0; }
+function go(t) { tab = t; routeInfo = null; editing = false; if (redit && redit.novo && redit.type === 'day' && S.stops[redit.si]) S.stops[redit.si].days.splice(redit.di, 1); redit = null; render(false); document.getElementById('panel').scrollTop = 0; }
 function pl(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 function mapTop(root) { var s = el('div', 'seg'); [['ponto', 'Pontos'], ['dia', 'Rota do dia']].forEach(function (x) { var b = btn(x[1], tab === x[0] ? 'on' : '', function () { go(x[0]); }); b.setAttribute('aria-pressed', tab === x[0] ? 'true' : 'false'); s.appendChild(b); }); root.appendChild(s); }
 function renderChips() {
@@ -1093,7 +1093,7 @@ function stayForm(s) {
     if (sf.in && sf.out && !nights(sf.in, sf.out)) { toast('A saída precisa ser depois da entrada.'); return; }
     var link = sf.link.trim(); if (link && !/^https:\/\/\S+$/.test(link)) { toast('O link precisa começar com https://'); return; }
     var o = { name: name.slice(0, 80), st: sf.st === 'ok' ? 'ok' : 'ideia', quem: askName() }; if (isFinite(sf.lat) && isFinite(sf.lon)) { o.lat = sf.lat; o.lon = sf.lon; } if (sf.in) o.in = sf.in; if (sf.out) o.out = sf.out; if (val) { o.v = val; o.m = cur; } if (link) o.link = link;
-    if (!S.stays) S.stays = {}; S.stays[s.id] = o; sedit = ''; sf = null; routeInfo = null; save(); loadRates(false); render(false); toast('Hospedagem salva.');
+    if (!S.stays) S.stays = {}; S.stays[s.id] = o; var msg = 'Hospedagem salva.'; if (o.in && o.out) { var nn = nights(o.in, o.out), nd = fday(o.in) + ' a ' + fday(o.out); if (s.dates !== nd && sure('Atualizar também as datas de ' + s.name + '? Hoje está "' + [s.dates, s.nights].filter(Boolean).join(' · ') + '" e passaria a "' + nd + ' · ' + pl(nn, 'noite', 'noites') + '".')) { s.dates = nd; s.nights = pl(nn, 'noite', 'noites'); msg = 'Hospedagem salva. As datas de ' + s.name + ' passaram a ' + nd + '.'; } } sedit = ''; sf = null; routeInfo = null; save(); loadRates(false); render(false); toast(msg);
   }));
   var r = el('div', 'row'); r.appendChild(btn('Cancelar', 'small', function () { sedit = ''; sf = null; render(false); }));
   if (stayInfo(s.id)) r.appendChild(btn('Remover hospedagem', 'small danger', function () { if (!sure('Remover a hospedagem de ' + s.name + (fbRef ? ', para todo o grupo?' : '?'))) return; delete S.stays[s.id]; sedit = ''; sf = null; routeInfo = null; save(); render(false); }));
@@ -1112,11 +1112,53 @@ function stayBox(s) {
   if (x.v > 0 && x.m !== 'BRL' && !rateOf(x.m)) loadRates(false);
   return w;
 }
+/* Edição do roteiro: dados da cidade (nome, datas, observação) e de cada dia (título e atividades). redit guarda uma cópia de trabalho. */
+var redit = null;
+function rin(obj, key, ph, max, multi) { var n = el(multi ? 'textarea' : 'input'); if (multi) n.rows = 3; else n.type = 'text'; n.value = obj[key] || ''; if (ph) n.placeholder = ph; n.maxLength = max; n.addEventListener('input', function () { obj[key] = n.value; }); return n; }
+function stopForm(s, si) {
+  var f = el('div', 'card'), d = redit.data; f.appendChild(el('h3', '', 'Editar cidade'));
+  var nm = rin(d, 'name', 'Nome da cidade', 60); nm.id = 'rname'; f.appendChild(fld('Cidade', nm));
+  var dt = rin(d, 'dates', 'Ex.: 14 a 17 de fev', 40); dt.id = 'rdates'; f.appendChild(fld('Datas', dt));
+  var ng = rin(d, 'nights', 'Ex.: 3 noites', 30); ng.id = 'rnights'; f.appendChild(fld('Noites', ng));
+  var nt = rin(d, 'note', 'Onde ficar, clima, avisos', 400, true); nt.id = 'rnote'; f.appendChild(fld('Observação', nt));
+  f.appendChild(btn('Salvar cidade', 'primary big', function () { if (d.name.trim().length < 2) { toast('Escreva o nome da cidade.'); return; } s.name = d.name.trim(); s.dates = d.dates.trim(); s.nights = d.nights.trim(); s.note = d.note.trim(); redit = null; save(); render(false); toast('Cidade atualizada.'); }));
+  f.appendChild(btn('Cancelar', 'small', function () { redit = null; render(false); }));
+  return f;
+}
+function dayForm(s, si, di) {
+  var f = el('div', 'card'), d = redit.data; f.appendChild(el('h3', '', 'Editar dia'));
+  var tt = rin(d, 'title', 'Ex.: Dom 14/02 · Chegada em Hanói', 90); tt.id = 'rtitle'; f.appendChild(fld('Título do dia, com a data', tt));
+  f.appendChild(el('p', 'label', 'Atividades (horário e o que fazer)'));
+  d.items.forEach(function (it, i) {
+    var w = el('div', 'row'), t = rin(it, 't', 'Hora', 20), x = rin(it, 'x', 'O que fazer', 240); w.style.flexWrap = 'nowrap'; t.style.flex = '0 0 78px'; t.style.width = '78px'; t.setAttribute('aria-label', 'Horário da atividade ' + (i + 1)); x.style.flex = '1'; x.style.width = 'auto'; x.style.minWidth = '0'; x.setAttribute('aria-label', 'Atividade ' + (i + 1)); w.appendChild(t); w.appendChild(x); f.appendChild(w);
+    var r = el('div', 'row'); if (i > 0) r.appendChild(btn('Subir', 'small', function () { d.items.splice(i - 1, 0, d.items.splice(i, 1)[0]); render(false); })); r.appendChild(btn('Tirar atividade', 'small danger', function () { d.items.splice(i, 1); render(false); })); f.appendChild(r);
+  });
+  f.appendChild(btn('Adicionar atividade', 'small', function () { d.items.push({ t: '', x: '' }); render(false); }));
+  f.appendChild(btn('Salvar dia', 'primary big', function () {
+    if (d.title.trim().length < 2) { toast('Escreva o título do dia.'); return; }
+    var day = s.days[di]; day.title = d.title.trim(); day.items = d.items.map(function (it) { return { t: String(it.t || '').trim().slice(0, 20), x: String(it.x || '').trim().slice(0, 240) }; }).filter(function (it) { return it.x; });
+    redit = null; save(); render(false); toast('Dia atualizado.');
+  }));
+  var r2 = el('div', 'row'); r2.appendChild(btn('Cancelar', 'small', function () { if (redit.novo) s.days.splice(di, 1); redit = null; render(false); }));
+  r2.appendChild(btn('Remover este dia', 'small danger', function () { if (!redit.novo && !sure('Remover "' + s.days[di].title + '" do roteiro' + (fbRef ? ', para todo o grupo?' : '?') + ' Os pontos continuam no mapa.')) return; s.days.splice(di, 1); redit = null; dayKey = ''; routeInfo = null; save(); render(false); }));
+  f.appendChild(r2); return f;
+}
 function panelRoteiro(root) {
-  S.stops.forEach(function (s) {
+  S.stops.forEach(function (s, si) {
     if (area !== 'all' && s.id !== area) return;
-    var c = el('div', 'card'); c.appendChild(el('p', 'eyebrow', s.dates + ' · ' + s.nights)); c.appendChild(el('h2', '', s.name)); c.appendChild(el('p', 'muted', s.note)); c.appendChild(stayBox(s));
-    s.days.forEach(function (d) { var dv = el('div', 'day'); dv.appendChild(el('h3', '', d.title)); d.items.forEach(function (it) { var a = el('div', 'act'); a.appendChild(el('b', '', it.t)); a.appendChild(el('span', '', it.x)); dv.appendChild(a); }); c.appendChild(dv); });
+    var c = el('div', 'card');
+    if (redit && redit.type === 'stop' && redit.si === si) c.appendChild(stopForm(s, si));
+    else { c.appendChild(el('p', 'eyebrow', [s.dates, s.nights].filter(Boolean).join(' · '))); var hd = el('div', 'row between'); hd.style.alignItems = 'center'; hd.appendChild(el('h2', '', s.name)); var eb = btn('', 'ib', function () { redit = { type: 'stop', si: si, data: { name: s.name || '', dates: s.dates || '', nights: s.nights || '', note: s.note || '' } }; render(false); }); eb.appendChild(icon('i-pen')); eb.setAttribute('aria-label', 'Editar ' + s.name + ': nome, datas e observação'); hd.appendChild(eb); c.appendChild(hd); if (s.note) c.appendChild(el('p', 'muted', s.note)); }
+    c.appendChild(stayBox(s));
+    s.days.forEach(function (d, di) {
+      if (redit && redit.type === 'day' && redit.si === si && redit.di === di) { c.appendChild(dayForm(s, si, di)); return; }
+      var dv = el('div', 'day'), dh = el('div', 'row between'); dh.style.alignItems = 'center'; dh.appendChild(el('h3', '', d.title));
+      var db = btn('', 'ib', function () { redit = { type: 'day', si: si, di: di, data: { title: d.title || '', items: d.items.map(function (it) { return { t: it.t || '', x: it.x || '' }; }) } }; render(false); }); db.appendChild(icon('i-pen')); db.setAttribute('aria-label', 'Editar o dia ' + d.title); dh.appendChild(db); dv.appendChild(dh);
+      d.items.forEach(function (it) { var a = el('div', 'act'); a.appendChild(el('b', '', it.t)); a.appendChild(el('span', '', it.x)); dv.appendChild(a); });
+      if (!d.items.length) dv.appendChild(el('p', 'muted', 'Sem atividades neste dia.'));
+      c.appendChild(dv);
+    });
+    c.appendChild(btn('Adicionar dia em ' + s.name, 'small', function () { s.days.push({ title: '', items: [], route: [] }); redit = { type: 'day', si: si, di: s.days.length - 1, novo: true, data: { title: '', items: [{ t: '', x: '' }] } }; render(false); }));
     root.appendChild(c);
   });
 }
@@ -1356,6 +1398,7 @@ function panelPrep(root) {
   [['Adicionar um ponto', 'No Mapa, digite o nome do lugar na busca, toque em Buscar e escolha o resultado. Confira a região e toque em Adicionar como ponto. Se não achar, tente o nome em inglês ou com a cidade junto.'],
    ['Retirar um ponto', 'Toque no ponto no mapa ou na lista e, no fim da ficha, toque em Remover ponto. Ele sai também das rotas dos dias.'],
    ['Editar um ponto', 'Na ficha, toque em Editar para mudar nome, valores, dicas e cuidados. Com a edição aberta, arraste o marcador escuro no mapa para corrigir a posição.'],
+   ['Mudar datas, cidades e atividades', 'Em Roteiro, toque no lápis ao lado do nome da cidade para mudar nome, datas e observação. Toque no lápis de um dia para mudar o título, os horários e as atividades, ou para remover o dia. No fim de cada cidade há Adicionar dia.'],
    ['Hospedagem', 'Em Roteiro, cada cidade tem um bloco Hospedagem: toque em Definir hospedagem e informe nome, datas, valor e link. O valor entra nos Custos como Estadia. Para a rota do dia sair do hotel, use Localizar no mapa pelo nome, ou busque o lugar no Mapa e toque em Definir como hospedagem.'],
    ['Lugar que não estava no roteiro', 'Na Rota do dia, em Lugar novo, fora do roteiro, escreva o nome, cole o link de onde viu se quiser e toque em Buscar lugar. Escolha o resultado certo e ele entra no dia e no mapa.'],
    ['Rota do dia', 'No Mapa, toque em Rota do dia. Ela abre no primeiro dia da viagem; use Próximo dia ou a lista para trocar. Escolher uma região em cima mostra só os dias dela. Tirar remove o ponto só daquele dia, a seta muda a ordem e o campo Adicionar ponto ao dia inclui outro ponto da região.'],

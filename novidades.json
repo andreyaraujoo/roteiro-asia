@@ -1,5 +1,19 @@
 [
   {
+    "id": "2026-11-29-editar-roteiro",
+    "d": "29/11/2026",
+    "t": "Editar datas, cidades e atividades do roteiro",
+    "o": "Agora dá para mudar o roteiro direto no site: as datas e a observação de cada cidade, o título de cada dia, os horários e as atividades. Também dá para adicionar e remover dias.",
+    "c": [
+      "Abra Roteiro.",
+      "Toque no lápis ao lado do nome da cidade para mudar datas e observação.",
+      "Toque no lápis de um dia para mudar o título, os horários e as atividades.",
+      "No fim de cada cidade, toque em Adicionar dia.",
+      "Ao salvar a hospedagem com entrada e saída, as datas da cidade acompanham."
+    ],
+    "go": "roteiro"
+  },
+  {
     "id": "2026-11-28-lugar-novo",
     "d": "28/11/2026",
     "t": "Adicionar ao dia um lugar que não estava no roteiro",

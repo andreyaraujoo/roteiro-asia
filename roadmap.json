@@ -9,8 +9,8 @@
       "d": "Dividir por valores exatos ou porcentagem, mais de um pagador na mesma despesa, simplificar as dívidas no menor número de pagamentos, histórico de alterações e exportar para planilha."
     },
     {
-      "x": "Editar no site o dia a dia, os voos, os documentos e o checklist",
-      "d": "Hoje só os pontos do mapa têm edição."
+      "x": "Editar no site os voos, os documentos e o checklist; adicionar e remover cidades",
+      "d": "Cidades, datas, dias e atividades já têm edição."
     },
     {
       "x": "Convite só para ver, sem poder editar",
@@ -26,6 +26,10 @@
     }
   ],
   "feito": [
+    {
+      "x": "Editar datas, cidades, dias e atividades do roteiro",
+      "q": "29/11/2026"
+    },
     {
       "x": "Adicionar ao dia um lugar que não estava no roteiro, com o link de onde foi visto",
       "q": "28/11/2026"
