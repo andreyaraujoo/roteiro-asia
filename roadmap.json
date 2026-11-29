@@ -1,6 +1,10 @@
 {
   "fila": [
     {
+      "x": "Hospedagem: sugestões da IA, mais de um hotel por cidade e resumo por cidade",
+      "d": "A IA sugere hotéis no padrão de gasto para comparar; trocar de hotel no meio da estadia; uma visão única por cidade com hotel e passeios."
+    },
+    {
       "x": "Custos: divisões avançadas e fechamento",
       "d": "Dividir por valores exatos ou porcentagem, mais de um pagador na mesma despesa, simplificar as dívidas no menor número de pagamentos, histórico de alterações e exportar para planilha."
     },
@@ -22,6 +26,10 @@
     }
   ],
   "feito": [
+    {
+      "x": "Hospedagem de cada cidade com datas, valor, link e status, ligada aos Custos",
+      "q": "28/11/2026"
+    },
     {
       "x": "Dividir despesas da viagem: quem pagou, quem deve a quem e acertos",
       "q": "28/11/2026"

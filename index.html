@@ -82,6 +82,7 @@ div.trow{gap:4px}
 .trow .muted{display:block}
 .thumb{width:48px;height:48px;border-radius:var(--r);background:var(--photo);flex:0 0 auto;overflow:hidden}
 .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.staybox{border-left:3px solid var(--action);padding-left:12px;display:flex;flex-direction:column;gap:6px}
 .tag.est{border-style:dashed;border-color:var(--warn);color:var(--warn)}
 .tag.stamp{border:1.5px solid var(--action);color:var(--action);border-radius:6px;text-transform:uppercase;letter-spacing:.06em;padding:4px 10px}
 #world{height:300px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;z-index:0;background:var(--photo)}
@@ -627,6 +628,7 @@ function tryNews(n) {
   else if (n.go === 'ideias') { reqs = null; go('ideias'); }
   else if (n.go === 'nova') { if (user) { if (!wz) wz = newWz(); go('nova'); } else { go('viagens'); toast('Entre com Google para criar uma viagem.'); } }
   else if (n.go === 'sobre') go('sobre');
+  else if (n.go === 'roteiro') go('roteiro');
   else if (n.go === 'prep') go(S.custosOn ? 'custos' : 'prep');
   else if (n.go === 'lista') { tview = 'lista'; try { localStorage.setItem(KEY + '-tview', tview); } catch (e) {} go('viagens'); }
   else go('ponto');
@@ -785,7 +787,7 @@ function stopName(id) { var s = S.stops.filter(function (x) { return x.id === id
 function areaPts() { return S.places.filter(function (p) { return area === 'all' || p.area === area; }); }
 /* Na Rota do dia com Tudo marcado, a região que vale é a do dia escolhido. */
 function effArea() { if (tab === 'dia' && area === 'all' && dayKey) { var s = S.stops[+dayKey.split(':')[0]]; if (s) return s.id; } return area; }
-function stay() { var a = effArea(); return a !== 'all' && S.stays[a] && S.stays[a].name ? S.stays[a] : null; }
+function stay() { var a = effArea(), s = a !== 'all' && S.stays[a]; return s && s.name && isFinite(s.lat) && isFinite(s.lon) ? s : null; }
 function curDay() { if (!dayKey) return null; var a = dayKey.split(':'), s = S.stops[+a[0]]; return s && s.days[+a[1]] ? s.days[+a[1]] : null; }
 function routePts() { var d = curDay(); return d && d.route ? d.route.map(byId).filter(Boolean) : []; }
 function km(a, b) { var r = Math.PI / 180, dl = (b.lat - a.lat) * r, dn = (b.lon - a.lon) * r, h = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dn / 2) * Math.sin(dn / 2); return 12742 * Math.asin(Math.sqrt(h)); }
@@ -964,10 +966,60 @@ function panelDia(root) {
   root.appendChild(c);
 }
 
+/* Hospedagem de cada base: nome, datas, valor, link e se já está reservada. Fica em S.stays[<id da base>], junto da posição no mapa, e entra nos Custos como Estadia. */
+var sedit = '', sf = null;
+function stayInfo(id) { var s = S.stays && S.stays[id]; return s && s.name ? s : null; }
+function nights(a, b) { var x = Date.parse(a), y = Date.parse(b); return x && y && y > x ? Math.round((y - x) / 86400000) : 0; }
+function plain(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+function allCosts() {
+  var valued = S.stops.filter(function (s) { var x = stayInfo(s.id); return x && x.v > 0 && x.m; }), out = [];
+  (S.custos || []).forEach(function (c) { var hit = c.tipo === 'estadia' && c.origem === 'ia' ? valued.filter(function (s) { return plain(c.x).indexOf(plain(s.name)) >= 0; })[0] : null; if (hit) { var k = {}; Object.keys(c).forEach(function (q) { k[q] = c[q]; }); k.rep = hit.name; out.push(k); } else out.push(c); });
+  valued.forEach(function (s) { var x = stayInfo(s.id), n = nights(x.in, x.out); out.push({ id: 'stay:' + s.id, stay: s.id, tipo: 'estadia', x: x.name + ' · ' + s.name + (n ? ', ' + pl(n, 'noite', 'noites') : ''), v: x.v, m: x.m, por: 'grupo', origem: 'pessoa', quem: x.quem || '', fonte: x.link || '', ok: x.st === 'ok' }); });
+  return out;
+}
+function stayForm(s) {
+  var f = el('div', 'card'), mk = function (key, ph) { var n = el('input'); n.type = 'text'; n.value = sf[key]; if (ph) n.placeholder = ph; n.addEventListener('input', function () { sf[key] = n.value; }); return n; }, dte = function (key) { var n = el('input'); n.type = 'date'; n.value = sf[key]; n.addEventListener('change', function () { sf[key] = n.value; }); return n; };
+  f.appendChild(el('h3', '', 'Hospedagem em ' + s.name));
+  var nm = mk('name', 'Nome do hotel, pousada ou apartamento'); nm.maxLength = 80; nm.id = 'sname'; f.appendChild(fld('Onde vocês vão ficar', nm));
+  var sg = el('div', 'seg wide'); [['ideia', 'Só uma ideia'], ['ok', 'Já reservado']].forEach(function (k) { var b = btn(k[1], sf.st === k[0] ? 'on' : '', function () { sf.st = k[0]; render(false); }); b.setAttribute('aria-pressed', sf.st === k[0] ? 'true' : 'false'); sg.appendChild(b); }); f.appendChild(sg);
+  var di = dte('in'), dout = dte('out'); di.id = 'sin'; dout.id = 'sout'; f.appendChild(fld('Entrada', di)); f.appendChild(fld('Saída', dout));
+  var row = el('div', 'row'), v = mk('v', 'Valor total'), m = mk('m', 'Moeda'); row.style.flexWrap = 'nowrap'; v.inputMode = 'decimal'; v.id = 'sv'; v.setAttribute('aria-label', 'Valor total da estadia'); v.style.flex = '2'; v.style.width = 'auto'; v.style.minWidth = '0'; m.maxLength = 3; m.id = 'sm'; m.setAttribute('aria-label', 'Moeda, código de 3 letras'); m.style.flex = '1'; m.style.width = 'auto'; m.style.minWidth = '0'; m.style.textTransform = 'uppercase'; row.appendChild(v); row.appendChild(m); f.appendChild(el('p', 'label', 'Valor total da estadia e moeda (para todos)')); f.appendChild(row);
+  var lk = mk('link', 'https://…'); lk.maxLength = 300; lk.id = 'slink2'; lk.inputMode = 'url'; f.appendChild(fld('Link da reserva ou do anúncio', lk));
+  var pos = el('p', 'muted', isFinite(sf.lat) && isFinite(sf.lon) ? 'Posição no mapa marcada. A rota do dia sai deste lugar.' : 'Sem posição no mapa ainda. Com ela, a rota do dia sai da hospedagem.'); f.appendChild(pos);
+  f.appendChild(btn(isFinite(sf.lat) ? 'Localizar de novo no mapa' : 'Localizar no mapa pelo nome', 'small', function () {
+    var q = sf.name.trim(); if (q.length < 3) { toast('Escreva o nome primeiro.'); return; } pos.textContent = 'Procurando…';
+    fetch('https://photon.komoot.io/api/?limit=1&q=' + encodeURIComponent(q + ', ' + s.name)).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { var x = j.features && j.features[0]; if (!x || !x.geometry) { pos.textContent = 'Não achei pelo nome. Você pode marcar pela busca do Mapa: escolha a região, busque o lugar e toque em Definir como hospedagem.'; return; } sf.lat = x.geometry.coordinates[1]; sf.lon = x.geometry.coordinates[0]; var p = x.properties || {}; pos.textContent = 'Achei: ' + [p.name, p.street, p.city || p.county, p.country].filter(Boolean).join(', ') + '. Confira no Mapa depois de salvar.'; }).catch(function () { pos.textContent = 'A busca não respondeu. Tente de novo em instantes.'; });
+  }));
+  f.appendChild(btn('Salvar hospedagem', 'primary big', function () {
+    var name = sf.name.trim(), val = 0, cur = '';
+    if (name.length < 2) { toast('Escreva o nome da hospedagem.'); return; }
+    if (String(sf.v).trim()) { var c = cleanCosts([{ tipo: 'estadia', x: name, v: sf.v, m: sf.m || 'BRL' }], 'pessoa')[0]; if (!c) { toast('Confira o valor e a moeda com 3 letras.'); return; } val = c.v; cur = c.m; }
+    if (sf.in && sf.out && !nights(sf.in, sf.out)) { toast('A saída precisa ser depois da entrada.'); return; }
+    var link = sf.link.trim(); if (link && !/^https:\/\/\S+$/.test(link)) { toast('O link precisa começar com https://'); return; }
+    var o = { name: name.slice(0, 80), st: sf.st === 'ok' ? 'ok' : 'ideia', quem: askName() }; if (isFinite(sf.lat) && isFinite(sf.lon)) { o.lat = sf.lat; o.lon = sf.lon; } if (sf.in) o.in = sf.in; if (sf.out) o.out = sf.out; if (val) { o.v = val; o.m = cur; } if (link) o.link = link;
+    if (!S.stays) S.stays = {}; S.stays[s.id] = o; sedit = ''; sf = null; routeInfo = null; save(); loadRates(false); render(false); toast('Hospedagem salva.');
+  }));
+  var r = el('div', 'row'); r.appendChild(btn('Cancelar', 'small', function () { sedit = ''; sf = null; render(false); }));
+  if (stayInfo(s.id)) r.appendChild(btn('Remover hospedagem', 'small danger', function () { if (!sure('Remover a hospedagem de ' + s.name + (fbRef ? ', para todo o grupo?' : '?'))) return; delete S.stays[s.id]; sedit = ''; sf = null; routeInfo = null; save(); render(false); }));
+  f.appendChild(r); return f;
+}
+function stayBox(s) {
+  if (sedit === s.id && sf) return stayForm(s);
+  var x = stayInfo(s.id), w = el('div', 'staybox'), open = function () { var o = x || {}; sf = { name: o.name || '', st: o.st === 'ok' ? 'ok' : 'ideia', in: o.in || '', out: o.out || '', v: o.v ? String(o.v).replace('.', ',') : '', m: o.m || 'BRL', link: o.link || '', lat: o.lat, lon: o.lon }; sedit = s.id; render(false); };
+  w.appendChild(el('p', 'label', 'Hospedagem'));
+  if (!x) { w.appendChild(el('p', 'muted', 'Ainda não definida.')); w.appendChild(btn('Definir hospedagem', 'small primary', open)); return w; }
+  var t = el('div', 'row'); var nm = el('strong', 'grow', x.name); t.appendChild(nm); t.appendChild(el('span', x.st === 'ok' ? 'tag stamp' : 'tag est', x.st === 'ok' ? 'Reservado' : 'Ideia')); w.appendChild(t);
+  var n = nights(x.in, x.out); if (x.in || x.out) w.appendChild(el('p', 'muted', [fday(x.in) && fday(x.out) ? fday(x.in) + ' a ' + fday(x.out) : fday(x.in) || fday(x.out), n ? pl(n, 'noite', 'noites') : ''].filter(Boolean).join(' · ')));
+  if (x.v > 0) w.appendChild(el('p', '', money(x.v, x.m) + (x.m !== 'BRL' && rateOf(x.m) ? ' (cerca de ' + money(x.v * rateOf(x.m), 'BRL') + ')' : '') + (n ? ' · ' + money(x.v / n, x.m) + ' por noite' : '')));
+  if (!isFinite(x.lat) || !isFinite(x.lon)) w.appendChild(el('p', 'muted', 'Sem posição no mapa: a rota do dia ainda não sai da hospedagem.'));
+  var r = el('div', 'row'); if (x.link && /^https:\/\//.test(x.link)) r.appendChild(link('Abrir reserva', x.link, 'btn')); r.appendChild(btn('Alterar', 'small', open)); w.appendChild(r);
+  if (x.v > 0 && x.m !== 'BRL' && !rateOf(x.m)) loadRates(false);
+  return w;
+}
 function panelRoteiro(root) {
   S.stops.forEach(function (s) {
     if (area !== 'all' && s.id !== area) return;
-    var c = el('div', 'card'); c.appendChild(el('p', 'eyebrow', s.dates + ' · ' + s.nights)); c.appendChild(el('h2', '', s.name)); c.appendChild(el('p', 'muted', s.note));
+    var c = el('div', 'card'); c.appendChild(el('p', 'eyebrow', s.dates + ' · ' + s.nights)); c.appendChild(el('h2', '', s.name)); c.appendChild(el('p', 'muted', s.note)); c.appendChild(stayBox(s));
     s.days.forEach(function (d) { var dv = el('div', 'day'); dv.appendChild(el('h3', '', d.title)); d.items.forEach(function (it) { var a = el('div', 'act'); a.appendChild(el('b', '', it.t)); a.appendChild(el('span', '', it.x)); dv.appendChild(a); }); c.appendChild(dv); });
     root.appendChild(c);
   });
@@ -986,9 +1038,9 @@ function cleanCosts(list, origem) {
 function rateOf(m) { if (m === 'BRL') return 1; var r = S.cambio && S.cambio[m]; return r && r.r > 0 ? r.r : 0; }
 function costBRL(c) { return c.v * (c.por === 'pessoa' ? Math.max(1, S.viajantes || 1) : 1) * rateOf(c.m); }
 function loadRates(force) {
-  var need = []; (S.custos || []).forEach(function (c) { if (c.m !== 'BRL' && need.indexOf(c.m) < 0 && (force || !rateOf(c.m)) && !(S.cambio && S.cambio[c.m] && S.cambio[c.m].manual)) need.push(c.m); });
+  var need = []; allCosts().forEach(function (c) { if (c.m !== 'BRL' && need.indexOf(c.m) < 0 && (force || !rateOf(c.m)) && !(S.cambio && S.cambio[c.m] && S.cambio[c.m].manual)) need.push(c.m); });
   if (!need.length || rateBusy) { if (force && !need.length) toast('Não há cotação automática para atualizar.'); return; } rateBusy = true;
-  var apply = function (get, d) { var ok = 0; if (!S.cambio) S.cambio = {}; need.forEach(function (m) { var x = Number(get(m)); if (x > 0) { S.cambio[m] = { r: 1 / x, d: d, manual: false }; ok++; } }); rateBusy = false; if (ok) { save(); if (tab === 'custos') render(false); if (force) toast('Cotações atualizadas.'); } };
+  var apply = function (get, d) { var ok = 0; if (!S.cambio) S.cambio = {}; need.forEach(function (m) { var x = Number(get(m)); if (x > 0) { S.cambio[m] = { r: 1 / x, d: d, manual: false }; ok++; } }); rateBusy = false; if (ok) { save(); if (tab === 'custos' || tab === 'roteiro') render(false); if (force) toast('Cotações atualizadas.'); } };
   var today = fdate(Date.now()).split(' ')[0];
   fetch('https://open.er-api.com/v6/latest/BRL').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { if (!j.rates) throw 0; apply(function (m) { return j.rates[m]; }, today); })
     .catch(function () { return fetch('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/brl.json').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { apply(function (m) { return (j.brl || {})[m.toLowerCase()]; }, today); }); })
@@ -1026,8 +1078,8 @@ function panelCustos(root) {
   root.appendChild(el('h1', 'big', 'Custos')); root.appendChild(el('p', 'muted', S.title || 'Roteiro de viagem'));
   var cs = el('div', 'seg'); [['previsto', 'Previsto'], ['despesas', 'Despesas']].forEach(function (x) { var b = btn(x[1], cview === x[0] ? 'on' : '', function () { cview = x[0]; cedit = ''; eedit = ''; ef = null; render(false); }); b.setAttribute('aria-pressed', cview === x[0] ? 'true' : 'false'); cs.appendChild(b); }); root.appendChild(cs);
   if (cview === 'despesas') { panelDespesas(root); return; }
-  var list = S.custos || [], n = Math.max(1, S.viajantes || 1), total = 0, semCot = [];
-  list.forEach(function (c) { if (rateOf(c.m)) total += costBRL(c); else if (semCot.indexOf(c.m) < 0) semCot.push(c.m); });
+  var list = allCosts(), n = Math.max(1, S.viajantes || 1), total = 0, semCot = [];
+  list.forEach(function (c) { if (c.rep) return; if (rateOf(c.m)) total += costBRL(c); else if (semCot.indexOf(c.m) < 0) semCot.push(c.m); });
   if (semCot.length) loadRates(false);
   var sum = el('div', 'card'); sum.appendChild(el('p', 'eyebrow', 'Previsto para a viagem')); var st = el('div', 'stats'), a = el('div'), b = el('div'); a.appendChild(el('b', '', money(total, 'BRL'))); a.appendChild(el('span', 'muted', n === 1 ? 'total' : 'total para ' + n + ' pessoas')); b.appendChild(el('b', '', money(total / n, 'BRL'))); b.appendChild(el('span', 'muted', 'por pessoa')); st.appendChild(a); st.appendChild(b); sum.appendChild(st);
   var vw = el('div', 'row'); vw.appendChild(el('span', 'label', 'Viajantes')); var vi = el('input'); vi.type = 'number'; vi.min = 1; vi.max = 30; vi.value = n; vi.id = 'viaj'; vi.setAttribute('aria-label', 'Número de viajantes'); vi.addEventListener('change', function () { S.viajantes = Math.max(1, Math.min(30, Math.round(+vi.value || 1))); save(); render(false); }); vw.appendChild(vi); sum.appendChild(vw);
@@ -1038,15 +1090,16 @@ function panelCustos(root) {
   else root.appendChild(btn('Adicionar custo', 'primary big', function () { cedit = 'novo'; render(false); document.getElementById('panel').scrollTop = 0; }));
   Object.keys(CT).forEach(function (k) {
     var items = list.filter(function (c) { return c.tipo === k; }); if (!items.length) return;
-    var c = el('div', 'card'), sub = 0; items.forEach(function (i) { sub += costBRL(i); }); var hd = el('div', 'row between'); hd.appendChild(el('h3', '', CT[k])); hd.appendChild(el('strong', '', money(sub, 'BRL'))); c.appendChild(hd);
+    var c = el('div', 'card'), sub = 0; items.forEach(function (i) { if (!i.rep) sub += costBRL(i); }); var hd = el('div', 'row between'); hd.appendChild(el('h3', '', CT[k])); hd.appendChild(el('strong', '', money(sub, 'BRL'))); c.appendChild(hd);
     items.forEach(function (i) {
-      if (cedit === i.id) { c.appendChild(costForm(i, false)); return; }
+      if (cedit === i.id && !i.stay) { c.appendChild(costForm(i, false)); return; }
+      if (i.rep) { var wr = el('div', 'day'); wr.appendChild(el('p', 'muted', i.x + ' · ' + money(i.v, i.m) + ' (estimativa da IA). Fora do total: substituída pela hospedagem definida em ' + i.rep + '.')); c.appendChild(wr); return; }
       var w = el('div', 'day'), t = el('div', 'row between'); t.appendChild(el('span', 'grow', i.x)); var val = el('span', '', money(i.v, i.m)); val.style.fontWeight = '600'; val.style.whiteSpace = 'nowrap'; t.appendChild(val); w.appendChild(t);
       w.appendChild(el('p', 'muted', (i.por === 'pessoa' ? 'por pessoa' : 'total do grupo') + (i.m !== 'BRL' ? (rateOf(i.m) ? ' · cerca de ' + money(i.v * rateOf(i.m), 'BRL') : ' · sem cotação') : '')));
-      var o = el('div', 'row'); o.appendChild(el('span', i.origem === 'ia' ? 'tag est' : 'tag stamp', i.origem === 'ia' ? 'Estimativa da IA' : 'Informado por ' + (i.quem || 'alguém')));
+      var o = el('div', 'row'); o.appendChild(el('span', i.origem === 'ia' ? 'tag est' : 'tag stamp', i.origem === 'ia' ? 'Estimativa da IA' : 'Informado por ' + (i.quem || 'alguém'))); if (i.stay) o.appendChild(el('span', i.ok ? 'tag stamp' : 'tag est', i.ok ? 'Reservado' : 'Ideia'));
       var fonte = i.fonte && !/^estimativa/i.test(i.fonte) ? i.fonte : '';
       if (/^https:\/\/\S+$/.test(fonte)) { var lk = el('a', 'muted', 'Fonte: ' + fonte.replace(/^https:\/\/(www\.)?/, '').split('/')[0]); lk.href = fonte; lk.target = '_blank'; lk.rel = 'noopener'; o.appendChild(lk); } else o.appendChild(el('span', 'muted', fonte ? 'Fonte: ' + fonte : 'Sem fonte'));
-      w.appendChild(o); w.appendChild(btn('Alterar', 'small', function () { cedit = i.id; render(false); })); c.appendChild(w);
+      w.appendChild(o); w.appendChild(btn(i.stay ? 'Alterar em Roteiro' : 'Alterar', 'small', function () { if (i.stay) { var x = stayInfo(i.stay) || {}; sf = { name: x.name || '', st: x.st === 'ok' ? 'ok' : 'ideia', in: x.in || '', out: x.out || '', v: x.v ? String(x.v).replace('.', ',') : '', m: x.m || 'BRL', link: x.link || '', lat: x.lat, lon: x.lon }; sedit = i.stay; area = 'all'; go('roteiro'); return; } cedit = i.id; render(false); })); c.appendChild(w);
     });
     root.appendChild(c);
   });
@@ -1202,7 +1255,7 @@ function panelPrep(root) {
   [['Adicionar um ponto', 'No Mapa, digite o nome do lugar na busca, toque em Buscar e escolha o resultado. Confira a região e toque em Adicionar como ponto. Se não achar, tente o nome em inglês ou com a cidade junto.'],
    ['Retirar um ponto', 'Toque no ponto no mapa ou na lista e, no fim da ficha, toque em Remover ponto. Ele sai também das rotas dos dias.'],
    ['Editar um ponto', 'Na ficha, toque em Editar para mudar nome, valores, dicas e cuidados. Com a edição aberta, arraste o marcador escuro no mapa para corrigir a posição.'],
-   ['Hospedagem', 'Escolha a região, busque o hotel ou o endereço e toque em Definir como hospedagem. A partir daí cada ponto mostra o trajeto a pé e de carro.'],
+   ['Hospedagem', 'Em Roteiro, cada cidade tem um bloco Hospedagem: toque em Definir hospedagem e informe nome, datas, valor e link. O valor entra nos Custos como Estadia. Para a rota do dia sair do hotel, use Localizar no mapa pelo nome, ou busque o lugar no Mapa e toque em Definir como hospedagem.'],
    ['Rota do dia', 'No Mapa, toque em Rota do dia. Ela abre no primeiro dia da viagem; use Próximo dia ou a lista para trocar. Escolher uma região em cima mostra só os dias dela. Tirar remove o ponto só daquele dia, a seta muda a ordem e o campo Adicionar ponto ao dia inclui outro ponto da região.'],
    ['Fotos', 'Cada ponto mostra a foto principal do artigo da Wikipedia encontrado pelo nome. Se a foto não combinar, toque em Editar e cole o link de outra imagem.'],
    ['Idioma do mapa', 'O botão de camadas, no canto inferior direito do mapa, troca entre ruas em inglês e nomes no idioma local. Um ou outro lugar sem tradução cadastrada aparece no idioma local. A escolha fica salva neste aparelho.'],
@@ -1239,7 +1292,7 @@ function showFound() {
   var rs = el('select'); rs.id = 'fregion'; rs.setAttribute('aria-label', 'Região'); S.stops.forEach(function (s) { var o = el('option', '', s.name); o.value = s.id; if (s.id === found.area) o.selected = true; rs.appendChild(o); }); rs.addEventListener('change', function () { found.area = rs.value; }); b.appendChild(rs);
   var r = el('div', 'row');
   r.appendChild(btn('Adicionar como ponto', 'small primary', function () { var id = 'n' + S.places.length + '-' + Math.round(found.lat * 1000) + '-' + Math.round(found.lon * 1000); S.places.push({ id: id, area: found.area, name: found.name, lat: found.lat, lon: found.lon, q: found.label, price: '', tours: '', tips: '', care: '', visit: 60 }); area = found.area; sel = id; tab = 'ponto'; editing = true; found = null; box.textContent = ''; save(); render(false); toast('Ponto adicionado. Preencha valores e dicas.'); }));
-  r.appendChild(btn('Definir como hospedagem', 'small', function () { S.stays[found.area] = { name: found.label, lat: found.lat, lon: found.lon }; area = found.area; found = null; box.textContent = ''; routeInfo = null; save(); render(true); toast('Hospedagem definida.'); }));
+  r.appendChild(btn('Definir como hospedagem', 'small', function () { var old = S.stays[found.area] || {}, ns = {}; Object.keys(old).forEach(function (k) { ns[k] = old[k]; }); ns.lat = found.lat; ns.lon = found.lon; if (!ns.name || !(ns.v > 0 || ns.in || ns.link)) ns.name = found.label; S.stays[found.area] = ns; area = found.area; found = null; box.textContent = ''; routeInfo = null; save(); render(true); toast('Hospedagem definida.'); }));
   r.appendChild(btn('Fechar', 'small', function () { found = null; box.textContent = ''; drawMap(false); }));
   b.appendChild(r); box.appendChild(b);
 }

@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-11-28-hospedagem",
+    "d": "28/11/2026",
+    "t": "Hospedagem de cada cidade, com datas, valor e reserva",
+    "o": "Cada cidade do roteiro ganhou um bloco de hospedagem: onde vocês vão ficar, entrada e saída, valor, link da reserva e se já está reservado ou é só uma ideia. O valor entra sozinho nos Custos.",
+    "c": [
+      "Abra Roteiro e, na cidade, toque em Definir hospedagem.",
+      "Informe o nome, as datas, o valor total e o link, e marque Só uma ideia ou Já reservado.",
+      "Toque em Localizar no mapa pelo nome para a rota do dia sair do hotel.",
+      "Em Custos, a estadia aparece com o valor informado, no lugar da estimativa da IA para aquela cidade."
+    ],
+    "go": "roteiro"
+  },
+  {
     "id": "2026-11-28-despesas",
     "d": "28/11/2026",
     "t": "Dividir despesas da viagem",
