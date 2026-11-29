@@ -602,7 +602,9 @@ function createTrip(title, data, then, fail) {
 function acceptInvite() {
   if (!user || !pendingInv) return; var inv = pendingInv, m = me(); pendingInv = null; loginErr = ''; try { localStorage.removeItem(KEY + '-conv'); } catch (e) {} m.role = 'editor'; m.code = inv.code;
   var open = function () { window.FB.ref('trips/' + inv.trip + '/title').once('value').then(function (s) { return window.FB.ref('userTrips/' + user.uid + '/' + inv.trip).update({ title: s.val() || 'Viagem', t: Date.now() }); }).then(function () { openTrip(inv.trip); loadTrips(); if (pessoa === false) register(); tab = 'ponto'; area = 'all'; render(true); toast('Você entrou na viagem.'); }).catch(function () { toast('Este convite não vale mais. Peça um novo link.'); }); };
-  window.FB.ref('trips/' + inv.trip + '/members/' + user.uid).set(m).then(open, open);
+  /* Quem já está na viagem não regrava o próprio registro: o dono viraria convidado ao abrir o link de convite. */
+  var M = window.FB.ref('trips/' + inv.trip + '/members/' + user.uid);
+  M.child('role').once('value').then(function (r) { return r.val() ? null : M.set(m); }, function () { return M.set(m); }).then(open, open);
 }
 function emptyTrip(title) { return { origem: 'nova', v: 1, title: title, subtitle: '', facts: '', alerts: [], docs: [], checklist: [], flights: [], notes: [], stays: {}, places: [], stops: [{ id: 'b1', name: 'Primeira cidade', dates: '', nights: '', note: '', days: [] }] }; }
 /* Ideias e pedidos: quem usa o site cadastra o que quer ver construído. Fica em /pedidos; a fila e o que já foi entregue vêm de roadmap.json. */
