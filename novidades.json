@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-11-28-calendario",
+    "d": "28/11/2026",
+    "t": "Calendário das viagens e boas datas para viajar",
+    "o": "Uma visão do ano inteiro em Minhas viagens: mostra quando são as viagens marcadas e destaca os feriados prolongados que ainda estão livres, com quantos dias rendem e se precisa de folga.",
+    "c": [
+      "Em Viagens, toque em Calendário.",
+      "Use as setas para trocar de ano. A legenda explica as cores.",
+      "Abaixo do calendário ficam a lista das viagens do ano e a de boas datas livres.",
+      "Se uma viagem aparecer como sem datas, toque em Definir datas."
+    ],
+    "go": "cal"
+  },
+  {
     "id": "2026-11-28-hospedagem",
     "d": "28/11/2026",
     "t": "Hospedagem de cada cidade, com datas, valor e reserva",

@@ -83,6 +83,15 @@ div.trow{gap:4px}
 .thumb{width:48px;height:48px;border-radius:var(--r);background:var(--photo);flex:0 0 auto;overflow:hidden}
 .thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .staybox{border-left:3px solid var(--action);padding-left:12px;display:flex;flex-direction:column;gap:6px}
+.calgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px 12px}
+.cald{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-top:4px}
+.cw{font-size:10px;color:var(--ink-2);text-align:center}
+.cd{font-size:11px;line-height:20px;height:20px;min-width:20px;text-align:center;border-radius:5px;border:1px solid transparent;font-variant-numeric:tabular-nums}
+.cd.trip{background:var(--action);color:#fff}
+.cd.sug{border:1px dashed var(--warn);color:var(--warn)}
+.cd.hol{font-weight:700;text-decoration:underline}
+.cd.today{border:2px solid var(--ink);line-height:18px}
+.legend .cd{display:inline-block;width:20px}
 .tag.est{border-style:dashed;border-color:var(--warn);color:var(--warn)}
 .tag.stamp{border:1.5px solid var(--action);color:var(--action);border-radius:6px;text-transform:uppercase;letter-spacing:.06em;padding:4px 10px}
 #world{height:300px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;z-index:0;background:var(--photo)}
@@ -243,7 +252,7 @@ function aiPrompt(dest, when, who, pace, flights, file, bud, n) {
     '"stops":[{"id":"cidade-1","name":"Nome da base","dates":"8 a 11 fev","nights":"3 noites","note":"Onde ficar e clima","days":[{"title":"Seg 08/02 · Tema do dia","items":[{"t":"08:30","x":"Atividade"}],"route":["p1","p2"]}]}],' +
     '"places":[{"id":"p1","area":"cidade-1","name":"Nome do ponto","lat":0.0,"lon":0.0,"q":"Place name, City","price":"Valores","tours":"Passeios","tips":"Dicas","care":"Cuidados","visit":90}],' +
     '"flights":[{"date":"Seg 08/02","route":"Origem → Destino","time":"Horário ou faixa","price":"Estimativa","done":false}],' +
-    '"docs":[{"x":"Documento ou exigência"}],"checklist":[{"x":"Tarefa com prazo","done":false}],' +
+    '"docs":[{"x":"Documento ou exigência"}],"checklist":[{"x":"Tarefa com prazo","done":false}],"inicio":"2027-02-08","fim":"2027-02-23",' +
     '"custos":[{"tipo":"passagem","x":"Descrição curta","v":1200,"m":"BRL","por":"pessoa","fonte":"estimativa da IA"}]}\n\n' + COSTRULES + '\n\n' +
     'Cada "area" de um ponto deve ser o "id" de uma base. Cada item de "route" deve ser o "id" de um ponto da mesma base, na ordem de visita do dia.';
 }
@@ -302,6 +311,7 @@ function cleanTrip(text) {
       days: arr(s.days).slice(0, 20).map(function (d) { d = d || {}; return { title: str(d.title, 90) || 'Dia', items: arr(d.items).slice(0, 15).map(function (it) { it = it || {}; return { t: str(it.t, 8), x: str(it.x) }; }).filter(function (it) { return it.x; }), route: arr(d.route).map(function (r) { return pid[str(r, 60)]; }).filter(function (r, k, all) { var pl = r && T.places.filter(function (p) { return p.id === r; })[0]; return pl && pl.area === 'b' + (i + 1) && all.indexOf(r) === k; }) }; }) };
   });
   var miss = []; if (cut) { T.stops.forEach(function (s) { if (!T.places.some(function (p) { return p.area === s.id; })) miss.push('pontos de ' + s.name); }); if (o.flights === undefined && !miss.length) miss.push('parte dos pontos, talvez'); [['flights', 'voos'], ['docs', 'documentos'], ['checklist', 'checklist']].forEach(function (k) { if (o[k[0]] === undefined) miss.push(k[1]); }); }
+  if (okDate(o.inicio) && okDate(o.fim) && o.fim >= o.inicio) { T.inicio = o.inicio; T.fim = o.fim; } else { var gd = tripDates(T); if (gd.ini) { T.inicio = gd.ini; T.fim = gd.fim; } }
   T.custos = cleanCosts(o.custos, 'ia'); if (T.custos.length) T.custosOn = true; if (cut && o.custos === undefined) miss.push('custos');
   cleanTrip.info = { cut: cut, miss: miss };
   return T;
@@ -420,7 +430,7 @@ function panelNova(root) {
 function me() { return { role: 'owner', name: (user.displayName || '').slice(0, 40), email: (user.email || '').slice(0, 80) }; }
 /* Mapa-múndi e passaporte: cada viagem guarda no índice da pessoa (/userTrips/<uid>/<id>) onde ficam suas bases (pts), os países (cc) e a situação (st). Lugares avulsos ficam em /userTrips/<uid>/_lugares. */
 var tview = 'lista', world = null, worldEl = null, worldPins = null, worldSig = '', myPlaces = [], wsel = '', wres = null, ccCache = {};
-try { tview = localStorage.getItem(KEY + '-tview') === 'mapa' ? 'mapa' : 'lista'; ccCache = JSON.parse(localStorage.getItem(KEY + '-cc')) || {}; } catch (e) { ccCache = {}; }
+try { tview = { mapa: 'mapa', cal: 'cal' }[localStorage.getItem(KEY + '-tview')] || 'lista'; ccCache = JSON.parse(localStorage.getItem(KEY + '-cc')) || {}; } catch (e) { ccCache = {}; }
 var WST = { feita: 'Já fiz', prox: 'Próxima', quero: 'Quero fazer' };
 function cname(c) { try { return new Intl.DisplayNames(['pt-BR'], { type: 'region' }).of(c) || c; } catch (e) { return c; } }
 function tripPts(T) { var out = []; (T.stops || []).forEach(function (s) { var ps = (T.places || []).filter(function (p) { return p.area === s.id; }), la = 0, lo = 0; if (!ps.length) return; ps.forEach(function (p) { la += p.lat; lo += p.lon; }); out.push([Math.round(la / ps.length * 100) / 100, Math.round(lo / ps.length * 100) / 100]); }); return out.slice(0, 15); }
@@ -433,16 +443,82 @@ function ccOf(pts, cb) {
     fetch('https://photon.komoot.io/reverse?lat=' + p[0] + '&lon=' + p[1]).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { var c = j.features && j.features[0] && j.features[0].properties && j.features[0].properties.countrycode; if (c && /^[A-Za-z]{2}$/.test(c) && out.indexOf(c.toUpperCase()) < 0) out.push(c.toUpperCase()); }).catch(function () { fail = true; }).then(next);
   })();
 }
+/* Calendário anual das viagens e boas datas para viajar (feriados nacionais que rendem fim de semana prolongado).
+   As datas de cada viagem ficam em S.inicio e S.fim (AAAA-MM-DD) e são copiadas para o índice da pessoa (ini, fim). */
+var calYear = 0;
+function iso(y, m, d) { var p = function (x) { return String(x).padStart(2, '0'); }; return y + '-' + p(m) + '-' + p(d); }
+function isoOf(dt) { return iso(dt.getFullYear(), dt.getMonth() + 1, dt.getDate()); }
+function okDate(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !isNaN(Date.parse(s)); }
+function addDays(s, n) { var a = s.split('-'), d = new Date(+a[0], +a[1] - 1, +a[2] + n); return isoOf(d); }
+function wday(s) { var a = s.split('-'); return new Date(+a[0], +a[1] - 1, +a[2]).getDay(); }
+function tripDates(T) {
+  if (okDate(T.inicio) && okDate(T.fim) && T.fim >= T.inicio) return { ini: T.inicio, fim: T.fim };
+  var txt = [T.title, T.subtitle, T.facts].concat((T.stops || []).map(function (s) { return s.dates; })).join(' '), ym = /\b(20\d\d)\b/.exec(txt), dm = [];
+  (T.stops || []).forEach(function (s) { (s.days || []).forEach(function (d) { var m = /\b(\d{1,2})\/(\d{1,2})\b/.exec(d.title || ''); if (m && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31) dm.push([+m[2], +m[1]]); }); });
+  if (!dm.length) return { ini: '', fim: '' };
+  var y = ym ? +ym[1] : 0, a = dm[0], b = dm[dm.length - 1];
+  if (!y) { var now = new Date(); y = now.getFullYear(); if (new Date(y, a[0] - 1, a[1]).getTime() < now.getTime() - 30 * 86400000) y++; }
+  return { ini: iso(y, a[0], a[1]), fim: iso(b[0] < a[0] ? y + 1 : y, b[0], b[1]) };
+}
+function holidays(y) {
+  var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1, easter = iso(y, mo, da);
+  return [[iso(y, 1, 1), 'Confraternização Universal'], [addDays(easter, -48), 'Carnaval', 1], [addDays(easter, -47), 'Carnaval', 1], [addDays(easter, -2), 'Sexta-feira Santa'], [iso(y, 4, 21), 'Tiradentes'], [iso(y, 5, 1), 'Dia do Trabalho'], [addDays(easter, 60), 'Corpus Christi', 1], [iso(y, 9, 7), 'Independência'], [iso(y, 10, 12), 'Nossa Senhora Aparecida'], [iso(y, 11, 2), 'Finados'], [iso(y, 11, 15), 'Proclamação da República'], [iso(y, 11, 20), 'Consciência Negra'], [iso(y, 12, 25), 'Natal']].map(function (x) { return { d: x[0], n: x[1], opt: !!x[2] }; }).sort(function (p, q) { return p.d < q.d ? -1 : 1; });
+}
+/* Janela de cada feriado: seg → sáb a seg; ter → sáb a ter (folga na segunda); qui → qui a dom (folga na sexta); sex → sex a dom. */
+function goodWindows(y) {
+  var w = []; holidays(y).concat(holidays(y + 1).slice(0, 1)).forEach(function (h) {
+    var k = wday(h.d), r = k === 1 ? [-2, 0, 0] : k === 2 ? [-3, 0, 1] : k === 4 ? [0, 3, 1] : k === 5 ? [0, 2, 0] : null; if (!r) return;
+    var s = addDays(h.d, r[0]), e = addDays(h.d, r[1]), last = w[w.length - 1];
+    if (last && s <= addDays(last.e, 1)) { if (e > last.e) last.e = e; if (last.n.indexOf(h.n) < 0) last.n.push(h.n); last.off = Math.max(last.off, r[2]); last.opt = last.opt && h.opt; if (h.n === 'Carnaval') last.off = 0; }
+    else w.push({ s: s, e: e, n: [h.n], off: h.n === 'Carnaval' ? 0 : r[2], opt: h.opt });
+  });
+  return w.filter(function (x) { return x.s.slice(0, 4) === String(y) || x.e.slice(0, 4) === String(y); });
+}
+function calTrips() {
+  var a = []; (myTrips || []).forEach(function (t) { if (!t.gone && !t.dead) a.push({ id: t.id, title: t.title, ini: okDate(t.ini) ? t.ini : '', fim: okDate(t.fim) ? t.fim : '', st: t.st }); });
+  if (!tripId && S && S.places.length && S.origem !== 'exemplo') { var d = tripDates(S); a.push({ id: '_local', title: S.title || 'Roteiro aberto', ini: d.ini, fim: d.fim, st: 'prox' }); }
+  return a;
+}
+function fdm(s) { return s.slice(8, 10) + '/' + s.slice(5, 7); }
+function panelCal(root) {
+  var trips = calTrips(), dated = trips.filter(function (t) { return t.ini && t.fim && t.st !== 'quero'; }), now = isoOf(new Date());
+  if (!calYear) { var nx = dated.filter(function (t) { return t.fim >= now; }).sort(function (a, b) { return a.ini < b.ini ? -1 : 1; })[0]; calYear = nx ? +nx.ini.slice(0, 4) : new Date().getFullYear(); }
+  var y = calYear, hol = {}, wins = goodWindows(y).filter(function (w) { return w.e >= now && !dated.some(function (t) { return t.ini <= w.e && t.fim >= w.s; }); });
+  holidays(y).forEach(function (h) { hol[h.d] = h.n; });
+  var nav = el('div', 'row between'), pv = btn('', 'ib', function () { calYear--; render(false); }), nxb = btn('', 'ib', function () { calYear++; render(false); }); pv.appendChild(icon('i-back')); pv.setAttribute('aria-label', 'Ano anterior'); var fw = icon('i-chev'); nxb.appendChild(fw); nxb.setAttribute('aria-label', 'Próximo ano'); nav.style.alignItems = 'center'; nav.appendChild(pv); nav.appendChild(el('h2', '', String(y))); nav.appendChild(nxb); root.appendChild(nav);
+  var lg = el('div', 'row legend'); [['cd trip', 'Viagem marcada'], ['cd sug', 'Boa data, sem viagem'], ['cd hol', 'Feriado nacional'], ['cd today', 'Hoje']].forEach(function (x) { var w = el('span', 'row'); w.appendChild(el('span', x[0], x[0] === 'cd hol' ? '7' : '')); w.appendChild(el('span', 'muted', x[1])); lg.appendChild(w); }); root.appendChild(lg);
+  var grid = el('div', 'calgrid'); grid.setAttribute('role', 'img'); grid.setAttribute('aria-label', 'Calendário de ' + y + '. As viagens e as boas datas estão listadas abaixo.');
+  ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'].forEach(function (name, mi) {
+    var box = el('div', 'calm'), g = el('div', 'cald'); box.appendChild(el('p', 'label', name)); ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].forEach(function (c) { g.appendChild(el('span', 'cw', c)); });
+    var first = new Date(y, mi, 1).getDay(), n = new Date(y, mi + 1, 0).getDate(), i; for (i = 0; i < first; i++) g.appendChild(el('span', 'cd off', ''));
+    for (i = 1; i <= n; i++) { var d = iso(y, mi + 1, i), cls = 'cd'; if (dated.some(function (t) { return t.ini <= d && t.fim >= d; })) cls += ' trip'; else if (wins.some(function (w) { return w.s <= d && w.e >= d; })) cls += ' sug'; if (hol[d]) cls += ' hol'; if (d === now) cls += ' today'; g.appendChild(el('span', cls, String(i))); }
+    box.appendChild(g); grid.appendChild(box);
+  });
+  root.appendChild(grid);
+  var inYear = dated.filter(function (t) { return t.ini.slice(0, 4) <= String(y) && t.fim.slice(0, 4) >= String(y); }).sort(function (a, b) { return a.ini < b.ini ? -1 : 1; }), tc = el('div', 'card'); tc.appendChild(el('h3', '', 'Viagens em ' + y));
+  if (!inYear.length) tc.appendChild(el('p', 'muted', 'Nenhuma viagem com data em ' + y + '.'));
+  inYear.forEach(function (t) { var b = btn('', 'trow', function () { if (t.id !== '_local' && t.id !== tripId) { openTrip(t.id); area = 'all'; sel = null; dayKey = ''; } go('roteiro'); }), g = el('span', 'grow'); g.appendChild(el('span', 'name', t.title)); g.appendChild(el('span', 'muted', fdm(t.ini) + ' a ' + fdm(t.fim) + ' · ' + pl(nights(t.ini, t.fim) + 1, 'dia', 'dias'))); b.appendChild(g); b.appendChild(icon('i-chev')); tc.appendChild(b); });
+  var nod = trips.filter(function (t) { return !t.ini || !t.fim; });
+  nod.forEach(function (t) { var w = el('div', 'row'); w.appendChild(el('span', 'muted grow', t.title + ': sem datas')); if (t.id !== '_local' && user) w.appendChild(btn('Definir datas', 'small', function () { if (t.id !== tripId) { openTrip(t.id); area = 'all'; sel = null; dayKey = ''; } go('gerenciar'); })); tc.appendChild(w); });
+  root.appendChild(tc);
+  var gc = el('div', 'card'); gc.appendChild(el('h3', '', 'Boas datas livres em ' + y));
+  if (!wins.length) gc.appendChild(el('p', 'muted', y < new Date().getFullYear() ? 'Este ano já passou.' : 'Nenhum feriado prolongado livre daqui para a frente neste ano.'));
+  var wd = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+  wins.forEach(function (w) { var d = el('div', 'day'), dias = nights(w.s, w.e) + 1; d.appendChild(el('p', '', w.n.join(' e ') + ': ' + wd[wday(w.s)] + ' ' + fdm(w.s) + ' a ' + wd[wday(w.e)] + ' ' + fdm(w.e))); d.appendChild(el('p', 'muted', pl(dias, 'dia', 'dias') + (w.off ? ', com ' + pl(w.off, 'dia de folga', 'dias de folga') : ', sem precisar de folga') + '. Dá para sair na ' + wd[wday(addDays(w.s, -1))] + ' à noite.' + (w.opt ? ' Ponto facultativo: confirme se você folga.' : ''))); gc.appendChild(d); });
+  gc.appendChild(el('p', 'muted', 'Considera só feriados nacionais. Feriados do seu estado e da sua cidade não entram, e as férias de cada um também não.'));
+  root.appendChild(gc);
+}
 function indexTrip(id, T) {
   if (!user || !id || !window.FB || !myTrips) return; var pts = tripPts(T), t = myTrips.filter(function (x) { return x.id === id; })[0]; if (!pts.length || !t) return;
-  if (JSON.stringify(t.pts || []) === JSON.stringify(pts) && t.cc && t.cc.length) return;
-  t.pts = pts; ccOf(pts, function (cc) { t.cc = cc; window.FB.ref('userTrips/' + user.uid + '/' + id).update({ pts: pts, cc: cc }).catch(function () {}); if (tab === 'viagens' && tview === 'mapa') render(false); });
+  var dd = tripDates(T);
+  if (JSON.stringify(t.pts || []) === JSON.stringify(pts) && t.cc && t.cc.length && t.ini === dd.ini && t.fim === dd.fim) return;
+  t.pts = pts; t.ini = dd.ini; t.fim = dd.fim; ccOf(pts, function (cc) { t.cc = cc; window.FB.ref('userTrips/' + user.uid + '/' + id).update({ pts: pts, cc: cc, ini: dd.ini, fim: dd.fim }).catch(function () {}); if (tab === 'viagens' && tview !== 'lista') render(false); });
 }
 function loadTrips() {
   if (!user) return;
   window.FB.ref('userTrips/' + user.uid).once('value').then(function (s) {
     var v = s.val() || {}, pl = v._lugares || {};
-    myTrips = Object.keys(v).filter(function (k) { return k.charAt(0) !== '_'; }).map(function (k) { var o = v[k] || {}; return { id: k, title: o.title || 'Viagem', t: o.t || 0, pts: Array.isArray(o.pts) ? o.pts : null, cc: Array.isArray(o.cc) ? o.cc : null, st: WST[o.st] ? o.st : 'prox' }; }).sort(function (a, b) { return b.t - a.t; });
+    myTrips = Object.keys(v).filter(function (k) { return k.charAt(0) !== '_'; }).map(function (k) { var o = v[k] || {}; return { id: k, title: o.title || 'Viagem', t: o.t || 0, ini: typeof o.ini === 'string' ? o.ini : null, fim: typeof o.fim === 'string' ? o.fim : null, pts: Array.isArray(o.pts) ? o.pts : null, cc: Array.isArray(o.cc) ? o.cc : null, st: WST[o.st] ? o.st : 'prox' }; }).sort(function (a, b) { return b.t - a.t; });
     myPlaces = Object.keys(pl).map(function (k) { var o = pl[k] || {}; return { k: k, name: String(o.name || 'Lugar').slice(0, 80), lat: Number(o.lat), lon: Number(o.lon), cc: /^[A-Z]{2}$/.test(o.cc || '') ? o.cc : '', st: o.st === 'feita' ? 'feita' : 'quero' }; }).filter(function (p) { return isFinite(p.lat) && isFinite(p.lon); });
     myTrips.slice(0, 30).forEach(function (t) {
       var R = window.FB.ref('trips/' + t.id);
@@ -453,7 +529,7 @@ function loadTrips() {
         if (tab === 'viagens' && (t.gone || t.dead || was !== t.gone || nt !== undefined)) render(false);
       }).catch(function (e) { if (/permission/i.test(String((e && (e.code || e.message)) || ''))) { t.dead = true; if (tab === 'viagens') render(false); } });
     });
-    myTrips.filter(function (t) { return !t.pts; }).slice(0, 10).forEach(function (t) { window.FB.ref('trips/' + t.id + '/json').once('value').then(function (j) { var o = JSON.parse(j.val()); if (o && o.stops && o.places) indexTrip(t.id, o); }).catch(function () {}); });
+    myTrips.filter(function (t) { return !t.pts || t.ini === null; }).slice(0, 10).forEach(function (t) { window.FB.ref('trips/' + t.id + '/json').once('value').then(function (j) { var o = JSON.parse(j.val()); if (o && o.stops && o.places) indexTrip(t.id, o); }).catch(function () {}); });
     if (tab === 'viagens') render(false);
   }).catch(function () { myTrips = []; });
 }
@@ -628,6 +704,7 @@ function tryNews(n) {
   else if (n.go === 'ideias') { reqs = null; go('ideias'); }
   else if (n.go === 'nova') { if (user) { if (!wz) wz = newWz(); go('nova'); } else { go('viagens'); toast('Entre com Google para criar uma viagem.'); } }
   else if (n.go === 'sobre') go('sobre');
+  else if (n.go === 'cal') { tview = 'cal'; try { localStorage.setItem(KEY + '-tview', tview); } catch (e) {} go('viagens'); }
   else if (n.go === 'roteiro') go('roteiro');
   else if (n.go === 'prep') go(S.custosOn ? 'custos' : 'prep');
   else if (n.go === 'lista') { tview = 'lista'; try { localStorage.setItem(KEY + '-tview', tview); } catch (e) {} go('viagens'); }
@@ -691,8 +768,9 @@ function panelViagens(root) {
   var top = el('div', 'row between'); top.appendChild(el('h1', 'big', 'Minhas viagens'));
   if (user) { var av = el('span', 'avatar', (user.displayName || user.email || '?').charAt(0).toUpperCase()); av.setAttribute('aria-hidden', 'true'); top.appendChild(av); }
   root.appendChild(top);
-  var vs = el('div', 'seg'); [['lista', 'Lista'], ['mapa', 'Mapa e passaporte']].forEach(function (x) { var b = btn(x[1], tview === x[0] ? 'on' : '', function () { tview = x[0]; try { localStorage.setItem(KEY + '-tview', tview); } catch (e) {} render(false); }); b.setAttribute('aria-pressed', tview === x[0] ? 'true' : 'false'); vs.appendChild(b); }); root.appendChild(vs);
+  var vs = el('div', 'seg'); [['lista', 'Lista'], ['mapa', 'Mapa'], ['cal', 'Calendário']].forEach(function (x) { var b = btn(x[1], tview === x[0] ? 'on' : '', function () { tview = x[0]; try { localStorage.setItem(KEY + '-tview', tview); } catch (e) {} render(false); }); b.setAttribute('aria-pressed', tview === x[0] ? 'true' : 'false'); vs.appendChild(b); }); root.appendChild(vs);
   if (tview === 'mapa') { panelMundo(root); return; }
+  if (tview === 'cal') { panelCal(root); return; }
   if (!accounts) root.appendChild(el('p', 'muted', 'As contas não estão ligadas neste site agora. O roteiro aberto continua neste aparelho' + (group ? ' e no link do grupo.' : '.')));
   else if (!user) {
     var c = el('div', 'card'); c.appendChild(el('p', '', pendingInv ? 'Você recebeu um convite para uma viagem. Entre com sua conta do Google para abrir.' : 'Entre com sua conta do Google para ver suas viagens, criar novas e convidar pessoas.'));
@@ -1222,6 +1300,11 @@ function panelGerenciar(root) {
   manageCard(root);
 }
 function manageCard(root) {
+  var dc = el('div', 'card'), cur = tripDates(S), d1 = el('input'), d2 = el('input'); d1.type = 'date'; d2.type = 'date'; d1.id = 'tini'; d2.id = 'tfim'; d1.value = cur.ini; d2.value = cur.fim;
+  dc.appendChild(el('h3', '', 'Datas da viagem')); dc.appendChild(fld('Início', d1)); dc.appendChild(fld('Fim', d2));
+  if (!okDate(S.inicio) && cur.ini) dc.appendChild(el('p', 'muted', 'Datas lidas do roteiro. Confira e salve.'));
+  dc.appendChild(btn('Salvar datas', 'small primary', function () { if (!okDate(d1.value) || !okDate(d2.value) || d2.value < d1.value) { toast('Confira as datas: o fim precisa ser no mesmo dia ou depois do início.'); return; } S.inicio = d1.value; S.fim = d2.value; save(); calYear = +S.inicio.slice(0, 4); render(false); toast('Datas salvas. A viagem aparece no Calendário.'); }));
+  root.appendChild(dc);
   var c = el('div', 'card');
   var ni = el('input'); ni.type = 'text'; ni.id = 'tnome'; ni.maxLength = 60; ni.value = S.title || ''; c.appendChild(fld('Nome da viagem', ni));
   c.appendChild(btn('Salvar nome', 'small primary', function () { var t = ni.value.trim(); if (t.length < 3) { toast('O nome precisa de pelo menos 3 letras.'); return; } if (t === S.title) { toast('O nome já é esse.'); return; } S.title = t; (myTrips || []).forEach(function (x) { if (x.id === tripId) x.title = t; }); save(); render(false); toast('Nome alterado para todos.'); }));
