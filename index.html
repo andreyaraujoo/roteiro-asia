@@ -804,8 +804,7 @@ function panelViagens(root) {
       s.appendChild(el('p', 'muted', 'Quem abrir o link entra com a própria conta do Google e passa a ver e editar esta viagem.')); }
     else s.appendChild(el('p', 'muted', 'Carregando o convite…'));
     if (myRole === 'owner' && invite) s.appendChild(btn('Trocar o link de convite', 'small', function () { if (!sure('Trocar o link de convite desta viagem? O link antigo para de funcionar. Quem já entrou continua na viagem.')) return; var n = newCode(); fbRef.child('invite').set(n).then(function () { invite = n; render(false); toast('Link novo criado.'); }).catch(function () { toast('Não foi possível trocar o link.'); }); }));
-    if (!members) s.appendChild(btn('Ver quem participa', 'small', function () { fbRef.child('members').once('value').then(function (x) { var v = x.val() || {}; members = Object.keys(v).map(function (k) { return { uid: k, role: v[k].role, label: (v[k].name || v[k].email || 'Sem nome') + (v[k].role === 'owner' ? ' (criou a viagem)' : '') }; }); render(false); }).catch(function () { toast('Não foi possível carregar.'); }); }));
-    else members.forEach(function (m) { var w = el('div', 'row'); w.appendChild(el('span', 'grow', m.label)); if (myRole === 'owner' && m.role !== 'owner' && m.uid !== user.uid) w.appendChild(btn('Tirar da viagem', 'small danger', function () { if (!sure('Tirar ' + m.label + ' desta viagem? Troque também o link de convite, senão a pessoa consegue voltar.')) return; fbRef.child('members/' + m.uid).remove().then(function () { members = members.filter(function (x) { return x.uid !== m.uid; }); render(false); }).catch(function () { toast('Não foi possível tirar.'); }); })); s.appendChild(w); });
+    s.appendChild(btn('Ver quem participa', 'small', function () { go('gerenciar'); }));
     root.appendChild(s);
   }
   if (fbRef || !accounts) groupCard(root);
@@ -919,7 +918,7 @@ function drawMap(fit) {
 
 function icon(id) { var ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), u = document.createElementNS(ns, 'use'); s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '#' + id); s.appendChild(u); return s; }
 function view() { return tab === 'ponto' || tab === 'dia' ? 'mapa' : tab; }
-function go(t) { tab = t; routeInfo = null; editing = false; if (redit && redit.novo && redit.type === 'day' && S.stops[redit.si]) S.stops[redit.si].days.splice(redit.di, 1); redit = null; render(false); document.getElementById('panel').scrollTop = 0; }
+function go(t) { tab = t; if (t === 'gerenciar') members = null; routeInfo = null; editing = false; if (redit && redit.novo && redit.type === 'day' && S.stops[redit.si]) S.stops[redit.si].days.splice(redit.di, 1); redit = null; render(false); document.getElementById('panel').scrollTop = 0; }
 function pl(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 function mapTop(root) { var s = el('div', 'seg'); [['ponto', 'Pontos'], ['dia', 'Rota do dia']].forEach(function (x) { var b = btn(x[1], tab === x[0] ? 'on' : '', function () { go(x[0]); }); b.setAttribute('aria-pressed', tab === x[0] ? 'true' : 'false'); s.appendChild(b); }); root.appendChild(s); }
 function renderChips() {
@@ -1357,7 +1356,34 @@ function panelGerenciar(root) {
   root.appendChild(el('h1', 'big', S.title || 'Viagem'));
   if (!myRole) { root.appendChild(el('p', 'muted', 'Carregando…')); return; }
   root.appendChild(el('p', 'muted', myRole === 'owner' ? 'Você criou esta viagem.' : 'Você participa desta viagem como convidado.'));
+  peopleCard(root);
   manageCard(root);
+}
+/* Quem participa: nome, e-mail e papel de cada pessoa, e com qual conta eu estou. */
+function loadMembers() {
+  var id = tripId; members = 'load';
+  window.FB.ref('trips/' + id + '/members').once('value').then(function (x) {
+    if (tripId !== id) return; var v = x.val() || {};
+    members = Object.keys(v).map(function (k) { var m = v[k] || {}; return { uid: k, role: m.role, name: String(m.name || '').trim(), email: String(m.email || '').trim() }; })
+      .sort(function (a, b) { return (b.role === 'owner') - (a.role === 'owner') || (a.name || a.email).localeCompare(b.name || b.email); });
+    if (tab === 'gerenciar') render(false);
+  }).catch(function () { if (tripId === id) { members = 'err'; if (tab === 'gerenciar') render(false); } });
+}
+function peopleCard(root) {
+  var c = el('div', 'card'); c.id = 'quem'; c.appendChild(el('h3', '', 'Quem participa'));
+  c.appendChild(el('p', 'muted', 'Você está com a conta ' + (user.email || who()) + '.'));
+  if (!members) loadMembers();
+  if (!members || members === 'load') { c.appendChild(el('p', 'muted', 'Carregando…')); root.appendChild(c); return; }
+  if (members === 'err') { c.appendChild(el('p', 'care', 'Não foi possível carregar a lista.')); c.appendChild(btn('Tentar de novo', 'small', function () { members = null; render(false); })); root.appendChild(c); return; }
+  members.forEach(function (m) {
+    var w = el('div', 'day'), r = el('div', 'row'), t = el('div', 'grow'), nm = m.name || m.email || 'Sem nome', tag = (m.role === 'owner' ? 'Criou a viagem' : 'Convidado') + (m.uid === user.uid ? ' · você' : '');
+    t.appendChild(el('strong', '', nm)); t.appendChild(el('p', 'muted', (m.email && m.email !== nm ? m.email + ' · ' : '') + tag)); r.appendChild(t);
+    if (myRole === 'owner' && m.role !== 'owner' && m.uid !== user.uid) r.appendChild(btn('Tirar', 'small danger', function () { if (!sure('Tirar ' + nm + ' desta viagem? Troque também o link de convite, senão a pessoa consegue voltar.')) return; window.FB.ref('trips/' + tripId + '/members/' + m.uid).remove().then(function () { members = members.filter(function (x) { return x.uid !== m.uid; }); render(false); toast(nm + ' saiu da viagem.'); }).catch(function () { toast('Não foi possível tirar.'); }); }));
+    w.appendChild(r); c.appendChild(w);
+  });
+  c.appendChild(el('p', 'muted', members.length === 1 ? 'Só você por enquanto. Para chamar alguém, copie o link de convite em Viagens.' : members.length + ' pessoas. Para chamar mais alguém, copie o link de convite em Viagens.'));
+  c.appendChild(btn('Atualizar lista', 'small', function () { members = null; render(false); }));
+  root.appendChild(c);
 }
 function manageCard(root) {
   var dc = el('div', 'card'), cur = tripDates(S), d1 = el('input'), d2 = el('input'); d1.type = 'date'; d2.type = 'date'; d1.id = 'tini'; d2.id = 'tfim'; d1.value = cur.ini; d2.value = cur.fim;

@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-11-29-quem-participa",
+    "d": "29/11/2026",
+    "t": "Ver quem está na viagem e com qual conta",
+    "o": "A tela do lápis agora mostra todo mundo que participa da viagem, com nome e e-mail, e com qual conta você entrou. Serve para conferir se a pessoa já entrou e se usou o e-mail certo.",
+    "c": [
+      "Abra Viagens.",
+      "Toque no lápis ao lado do nome da viagem.",
+      "Veja a lista em Quem participa.",
+      "Quem criou a viagem pode tirar alguém pelo botão Tirar."
+    ],
+    "go": "viagens"
+  },
+  {
     "id": "2026-11-29-editar-roteiro",
     "d": "29/11/2026",
     "t": "Editar datas, cidades e atividades do roteiro",
