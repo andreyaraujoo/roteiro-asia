@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-11-28-lugar-novo",
+    "d": "28/11/2026",
+    "t": "Adicionar ao dia um lugar que não estava no roteiro",
+    "o": "Viu um lugar no TikTok, no Instagram ou em um site? Agora dá para colocar direto no dia, mesmo que ele não estivesse no roteiro. O site busca pelo nome, cria o ponto no mapa e já põe na rota.",
+    "c": [
+      "No Mapa, toque em Rota do dia e escolha o dia.",
+      "Em Lugar novo, fora do roteiro, escreva o nome e, se quiser, cole o link de onde viu.",
+      "Toque em Buscar lugar e escolha o resultado certo.",
+      "Depois, toque no ponto no mapa para completar valores e dicas."
+    ],
+    "go": "dia"
+  },
+  {
     "id": "2026-11-28-calendario",
     "d": "28/11/2026",
     "t": "Calendário das viagens e boas datas para viajar",

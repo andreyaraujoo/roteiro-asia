@@ -704,6 +704,7 @@ function tryNews(n) {
   else if (n.go === 'ideias') { reqs = null; go('ideias'); }
   else if (n.go === 'nova') { if (user) { if (!wz) wz = newWz(); go('nova'); } else { go('viagens'); toast('Entre com Google para criar uma viagem.'); } }
   else if (n.go === 'sobre') go('sobre');
+  else if (n.go === 'dia') go('dia');
   else if (n.go === 'cal') { tview = 'cal'; try { localStorage.setItem(KEY + '-tview', tview); } catch (e) {} go('viagens'); }
   else if (n.go === 'roteiro') go('roteiro');
   else if (n.go === 'prep') go(S.custosOn ? 'custos' : 'prep');
@@ -987,6 +988,7 @@ function panelPonto(root) {
   else if (!st) c.appendChild(el('p', 'muted', 'Cadastre a hospedagem desta região pela busca para ver trajeto e tempo até aqui.'));
   var vw = el('div', 'row'); vw.appendChild(el('span', 'label', 'Tempo de visita (min)')); var vi = el('input'); vi.type = 'number'; vi.min = 0; vi.step = 15; vi.value = p.visit != null ? p.visit : 60; vi.id = 'visit'; vi.setAttribute('aria-label', 'Tempo de visita em minutos'); vi.addEventListener('change', function () { p.visit = Math.max(0, +vi.value || 0); save(); }); vw.appendChild(vi); c.appendChild(vw);
   c.appendChild(field(p, 'price', 'Valores')); c.appendChild(field(p, 'tours', 'Passeios')); c.appendChild(field(p, 'tips', 'Dicas')); c.appendChild(field(p, 'care', 'Cuidados', 'care'));
+  if (editing) c.appendChild(field(p, 'ref', 'Link de onde vi (TikTok, Instagram, site)')); else if (/^https:\/\/\S+$/.test(p.ref || '')) { var rw = el('div', 'row'); rw.appendChild(link('Ver onde vi este lugar', p.ref, 'btn')); if (p.por) rw.appendChild(el('span', 'muted', 'Adicionado por ' + p.por)); c.appendChild(rw); }
   c.appendChild(el('p', 'muted', 'Valores são referências aproximadas; confirmar antes de ir.'));
   var r2 = el('div', 'row');
   r2.appendChild(btn(editing ? 'Concluir edição' : 'Editar', 'small', function () { editing = !editing; render(false); if (editing) toast('Edite os textos. Para corrigir a posição, arraste o marcador escuro no mapa.'); }));
@@ -1040,12 +1042,28 @@ function panelDia(root) {
   if (!st) c.appendChild(el('p', 'muted', 'Sem hospedagem cadastrada: a rota começa no primeiro ponto.'));
   var ea = effArea(), rest = S.places.filter(function (p) { return (ea === 'all' || p.area === ea) && day.route.indexOf(p.id) < 0; });
   if (rest.length) { var as = el('select'); as.id = 'addsel'; as.setAttribute('aria-label', 'Adicionar ponto ao dia'); var a0 = el('option', '', 'Adicionar ponto ao dia'); a0.value = ''; as.appendChild(a0); rest.forEach(function (p) { var o = el('option', '', p.name); o.value = p.id; as.appendChild(o); }); as.addEventListener('change', function () { if (as.value) { day.route.push(as.value); routeInfo = null; save(); render(false); } }); c.appendChild(as); }
+  /* Lugar que não estava no roteiro: busca pelo nome, cria o ponto na região do dia e já põe na rota. */
+  var stopD = S.stops[+dayKey.split(':')[0]], nb = el('div', 'staybox'); nb.appendChild(el('p', 'label', 'Lugar novo, fora do roteiro'));
+  nb.appendChild(el('p', 'muted', 'Viu algo no TikTok, no Instagram ou em um site? Busque pelo nome e ele entra neste dia.'));
+  var nf = el('form', 'col'), nq = el('input'), nl = el('input'); nq.type = 'text'; nq.id = 'dq'; nq.value = dnew.q; nq.placeholder = 'Nome do lugar'; nq.maxLength = 100; nq.setAttribute('aria-label', 'Nome do lugar novo'); nq.addEventListener('input', function () { dnew.q = nq.value; });
+  nl.type = 'text'; nl.id = 'dl'; nl.inputMode = 'url'; nl.value = dnew.link; nl.placeholder = 'Link de onde você viu (opcional)'; nl.maxLength = 300; nl.setAttribute('aria-label', 'Link de onde você viu, opcional'); nl.addEventListener('input', function () { dnew.link = nl.value; });
+  var ns = el('button', 'small primary', 'Buscar lugar'); ns.type = 'submit'; nf.appendChild(nq); nf.appendChild(nl); nf.appendChild(ns);
+  nf.addEventListener('submit', function (e) { e.preventDefault(); var q = dnew.q.trim(); if (q.length < 3) { toast('Escreva o nome do lugar.'); return; } var lk0 = dnew.link.trim(); if (lk0 && !/^https?:\/\//i.test(lk0)) lk0 = 'https://' + lk0; lk0 = lk0.replace(/^http:/i, 'https:'); if (lk0 && (/\s/.test(lk0) || lk0.indexOf('.') < 0)) { toast('Confira o link: ele não pode ter espaços.'); return; } dnew.link = lk0;
+    var ps = S.places.filter(function (x) { return x.area === stopD.id; }), ctr = st || (ps.length ? { lat: ps.reduce(function (a, x) { return a + x.lat; }, 0) / ps.length, lon: ps.reduce(function (a, x) { return a + x.lon; }, 0) / ps.length } : null);
+    dnew.res = 'busca'; render(false);
+    fetch('https://photon.komoot.io/api/?limit=5&q=' + encodeURIComponent(q) + (ctr ? '&lat=' + ctr.lat.toFixed(3) + '&lon=' + ctr.lon.toFixed(3) : '')).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { dnew.res = (j.features || []).filter(function (x) { return x.geometry && x.geometry.coordinates; }).map(function (x) { var p = x.properties || {}; return { name: String(p.name || q).slice(0, 80), where: [p.street, p.city || p.county, p.state, p.country].filter(Boolean).join(', ').slice(0, 90), lat: x.geometry.coordinates[1], lon: x.geometry.coordinates[0] }; }); render(false); }).catch(function () { dnew.res = 'erro'; render(false); }); });
+  nb.appendChild(nf);
+  if (dnew.res === 'busca') nb.appendChild(el('p', 'muted', 'Buscando…')); else if (dnew.res === 'erro') nb.appendChild(el('p', 'care', 'A busca não respondeu. Tente de novo em instantes.')); else if (dnew.res && !dnew.res.length) nb.appendChild(el('p', 'muted', 'Nada encontrado. Tente o nome em inglês ou com a cidade junto.'));
+  else if (dnew.res) { nb.appendChild(el('p', 'muted', 'Toque no lugar certo para colocar em ' + day.title.split(' · ')[0] + ':')); dnew.res.forEach(function (x) { var b = btn('', 'trow', function () {
+      var id = 'n' + S.places.length + '-' + Math.round(x.lat * 1000) + '-' + Math.round(x.lon * 1000), np = { id: id, area: stopD.id, name: x.name, lat: x.lat, lon: x.lon, q: x.name + (x.where ? ', ' + x.where : ''), price: '', tours: '', tips: '', care: '', visit: 60, por: askName() }, lk = dnew.link.trim(); if (/^https:\/\/\S+$/.test(lk)) np.ref = lk;
+      S.places.push(np); day.route.push(id); dnew = { q: '', link: '', res: null }; routeInfo = null; save(); render(false); toast(x.name + ' entrou no dia. Toque no ponto no mapa para completar valores e dicas.'); }), g = el('span', 'grow'); g.appendChild(el('strong', '', x.name)); if (x.where) { var wm = el('span', 'muted', x.where); wm.style.display = 'block'; g.appendChild(wm); } b.appendChild(g); b.appendChild(icon('i-plus')); nb.appendChild(b); }); }
+  c.appendChild(nb);
   if (rp.length) { var names = rp.map(gq), o = st ? sq(st) : names[0], d = st ? sq(st) : names[names.length - 1], way = st ? names : names.slice(1, -1); if (st || names.length > 1) { var gr = el('div', 'row'); gr.appendChild(link('Abrir a rota no Google Maps', gDir(o, d, way.slice(0, 9)), 'btn fill')); c.appendChild(gr); } }
   root.appendChild(c);
 }
 
 /* Hospedagem de cada base: nome, datas, valor, link e se já está reservada. Fica em S.stays[<id da base>], junto da posição no mapa, e entra nos Custos como Estadia. */
-var sedit = '', sf = null;
+var sedit = '', sf = null, dnew = { q: '', link: '', res: null };
 function stayInfo(id) { var s = S.stays && S.stays[id]; return s && s.name ? s : null; }
 function nights(a, b) { var x = Date.parse(a), y = Date.parse(b); return x && y && y > x ? Math.round((y - x) / 86400000) : 0; }
 function plain(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
@@ -1339,6 +1357,7 @@ function panelPrep(root) {
    ['Retirar um ponto', 'Toque no ponto no mapa ou na lista e, no fim da ficha, toque em Remover ponto. Ele sai também das rotas dos dias.'],
    ['Editar um ponto', 'Na ficha, toque em Editar para mudar nome, valores, dicas e cuidados. Com a edição aberta, arraste o marcador escuro no mapa para corrigir a posição.'],
    ['Hospedagem', 'Em Roteiro, cada cidade tem um bloco Hospedagem: toque em Definir hospedagem e informe nome, datas, valor e link. O valor entra nos Custos como Estadia. Para a rota do dia sair do hotel, use Localizar no mapa pelo nome, ou busque o lugar no Mapa e toque em Definir como hospedagem.'],
+   ['Lugar que não estava no roteiro', 'Na Rota do dia, em Lugar novo, fora do roteiro, escreva o nome, cole o link de onde viu se quiser e toque em Buscar lugar. Escolha o resultado certo e ele entra no dia e no mapa.'],
    ['Rota do dia', 'No Mapa, toque em Rota do dia. Ela abre no primeiro dia da viagem; use Próximo dia ou a lista para trocar. Escolher uma região em cima mostra só os dias dela. Tirar remove o ponto só daquele dia, a seta muda a ordem e o campo Adicionar ponto ao dia inclui outro ponto da região.'],
    ['Fotos', 'Cada ponto mostra a foto principal do artigo da Wikipedia encontrado pelo nome. Se a foto não combinar, toque em Editar e cole o link de outra imagem.'],
    ['Idioma do mapa', 'O botão de camadas, no canto inferior direito do mapa, troca entre ruas em inglês e nomes no idioma local. Um ou outro lugar sem tradução cadastrada aparece no idioma local. A escolha fica salva neste aparelho.'],
