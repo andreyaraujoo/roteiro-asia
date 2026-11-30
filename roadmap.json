@@ -27,6 +27,10 @@
     {
       "x": "Ler o roteiro sem internet",
       "d": "Para consultar durante a viagem, sem sinal."
+    },
+    {
+      "x": "Atualizar com a IA, parte 2",
+      "d": "Levar também voos e custos previstos na atualização, e ajustar as datas das hospedagens quando as datas da viagem mudam."
     }
   ],
   "feito": [
@@ -136,6 +140,10 @@
     },
     {
       "x": "Lista de quem participa da viagem, com nome e e-mail, na tela do lápis",
+      "q": "29/11/2026"
+    },
+    {
+      "x": "Atualizar o roteiro com o resultado de uma conversa com a IA, com comparação antes de aplicar e botão de voltar atrás",
       "q": "29/11/2026"
     }
   ]

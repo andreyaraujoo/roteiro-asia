@@ -1,5 +1,20 @@
 [
   {
+    "id": "2026-11-29-atualizar-ia",
+    "d": "29/11/2026",
+    "t": "Atualizar o roteiro com a conversa da IA",
+    "o": "Se você já conversou com uma IA sobre o roteiro e decidiu mudanças por lá, agora dá para trazer o resultado para o site. O site monta um pedido com o roteiro atual, a IA devolve a versão final e você confere o que entra, o que sai e o que muda antes de aplicar.",
+    "c": [
+      "Abra Roteiro e toque em Atualizar com a conversa da IA.",
+      "Toque em Copiar pedido e cole na mesma conversa em que vocês decidiram as mudanças.",
+      "Copie a resposta pelo botão Copiar do bloco de código e cole no site.",
+      "Toque em Ver o que muda, desmarque o que não quiser e aplique.",
+      "Se não gostar, toque em Voltar ao roteiro de antes, no aviso no topo do Roteiro.",
+      "Voos, documentos, checklist, custos, despesas e hospedagens não mudam por aqui."
+    ],
+    "go": "roteiro"
+  },
+  {
     "id": "2026-11-29-quem-participa",
     "d": "29/11/2026",
     "t": "Ver quem está na viagem e com qual conta",

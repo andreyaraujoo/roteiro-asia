@@ -313,7 +313,8 @@ function cleanTrip(text) {
   var miss = []; if (cut) { T.stops.forEach(function (s) { if (!T.places.some(function (p) { return p.area === s.id; })) miss.push('pontos de ' + s.name); }); if (o.flights === undefined && !miss.length) miss.push('parte dos pontos, talvez'); [['flights', 'voos'], ['docs', 'documentos'], ['checklist', 'checklist']].forEach(function (k) { if (o[k[0]] === undefined) miss.push(k[1]); }); }
   if (okDate(o.inicio) && okDate(o.fim) && o.fim >= o.inicio) { T.inicio = o.inicio; T.fim = o.fim; } else { var gd = tripDates(T); if (gd.ini) { T.inicio = gd.ini; T.fim = gd.fim; } }
   T.custos = cleanCosts(o.custos, 'ia'); if (T.custos.length) T.custosOn = true; if (cut && o.custos === undefined) miss.push('custos');
-  cleanTrip.info = { cut: cut, miss: miss };
+  var inv = function (m) { var r = {}; Object.keys(m).forEach(function (k) { r[m[k]] = k; }); return r; }, lst = function (v) { return arr(v).slice(0, 20).map(function (x) { return str(typeof x === 'string' ? x : x && (x.x || x.texto || x.t), 240); }).filter(Boolean); };
+  cleanTrip.info = { cut: cut, miss: miss }; cleanTrip.map = { s: inv(sid), p: inv(pid) }; cleanTrip.extra = { mud: lst(o.mudancas), duv: lst(o.duvidas) };
   return T;
 }
 /* Nova viagem: o site não tem IA. Ele monta o pedido, a pessoa leva para a IA que já usa e cola a resposta aqui. */
@@ -1145,6 +1146,8 @@ function dayForm(s, si, di) {
   f.appendChild(r2); return f;
 }
 function panelRoteiro(root) {
+  upBanner(root);
+  root.appendChild(btn('Atualizar com a conversa da IA', 'small', function () { up = null; go('atualizar'); }));
   S.stops.forEach(function (s, si) {
     if (area !== 'all' && s.id !== area) return;
     var c = el('div', 'card');
@@ -1162,6 +1165,172 @@ function panelRoteiro(root) {
     c.appendChild(btn('Adicionar dia em ' + s.name, 'small', function () { s.days.push({ title: '', items: [], route: [] }); redit = { type: 'day', si: si, di: s.days.length - 1, novo: true, data: { title: '', items: [{ t: '', x: '' }] } }; render(false); }));
     root.appendChild(c);
   });
+}
+/* Atualizar o roteiro com o resultado de uma conversa com a IA. O site monta um pedido com o roteiro atual, a pessoa cola na conversa que já teve,
+   traz a resposta e escolhe, cidade por cidade, o que aplicar. Voos, documentos, checklist, custos, despesas e hospedagens não são alterados aqui. */
+var up = null;
+function upKey() { return tripId || group || 'local'; }
+function upHash(T) { var s = JSON.stringify({ s: T.stops, p: T.places }), h = 0, i; for (i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return String(h); }
+function nrm(s) { s = String(s || '').toLowerCase(); try { s = s.normalize('NFD').replace(/[̀-ͯ]/g, ''); } catch (e) {} return s.replace(/[^a-z0-9]+/g, ' ').trim(); }
+function upPrompt() {
+  var dd = tripDates(S), cur = { title: S.title || '', inicio: dd.ini || '', fim: dd.fim || '',
+    stops: S.stops.map(function (s) { return { id: s.id, name: s.name, dates: s.dates || '', nights: s.nights || '', note: s.note || '', days: (s.days || []).map(function (d) { return { title: d.title || '', items: (d.items || []).map(function (it) { return { t: it.t || '', x: it.x || '' }; }), route: (d.route || []).slice() }; }) }; }),
+    places: S.places.map(function (p) { return { id: p.id, area: p.area, name: p.name, lat: Math.round(p.lat * 1e5) / 1e5, lon: Math.round(p.lon * 1e5) / 1e5, q: p.q || '', price: p.price || '', tours: p.tours || '', tips: p.tips || '', care: p.care || '', visit: p.visit || 60 }; }) };
+  return 'Com base em tudo o que decidimos nesta conversa, atualize o roteiro abaixo e responda SOMENTE com um JSON válido, dentro de um único bloco de código, sem texto antes ou depois.\n\n' +
+    'Regras:\n' +
+    '- Devolva o roteiro COMPLETO, no mesmo formato do roteiro atual. Não devolva só as mudanças.\n' +
+    '- Aplique apenas o que combinamos nesta conversa. Tudo o que não discutimos volta exatamente igual, com o mesmo texto.\n' +
+    '- Mantenha o mesmo "id" das bases e dos pontos que continuam. Para base ou ponto novo, crie um "id" novo.\n' +
+    '- Para tirar uma base, um dia ou um ponto, deixe de fora.\n' +
+    '- Ponto novo precisa de "lat" e "lon" em graus decimais, o mais exatas que souber, e de "q": o nome do lugar como buscar no Google Maps, em inglês, com a cidade.\n' +
+    '- Cada "area" de um ponto deve ser o "id" de uma base. Cada item de "route" deve ser o "id" de um ponto da mesma base, na ordem de visita do dia.\n' +
+    '- Texto em português do Brasil, frases curtas. Não invente reservas nem números de voo.\n' +
+    '- Se as datas da viagem mudaram, ajuste "inicio" e "fim" (AAAA-MM-DD), as datas de cada base e o título de cada dia.\n' +
+    '- Acrescente no JSON dois campos: "mudancas", uma lista de frases curtas dizendo o que mudou, e "duvidas", uma lista do que ficou em aberto ou que você precisou supor.\n' +
+    '- Se esta conversa não tiver nenhuma decisão sobre o roteiro, devolva o roteiro igual e explique isso em "duvidas".\n\n' +
+    'Roteiro atual:\n```json\n' + JSON.stringify(cur) + '\n```';
+}
+/* Compara a resposta (já limpa por cleanTrip) com o roteiro atual. Bases e pontos que continuam guardam o id antigo, para não perder hospedagem nem o que foi preenchido à mão. */
+function upPlan(T, map, extra) {
+  var usedS = {}, usedP = {}, fresh = 0, nid = function (pre) { fresh++; return pre + Date.now().toString(36) + fresh; }, list = [], near = function (a, b) { return km(a, b) < 0.15; };
+  var hand = function (p) { return !!p.por || !!p.ref || /^n\d/.test(p.id); };
+  var sig = function (d, nameOf) { return nrm(d.title) + '|' + (d.items || []).map(function (it) { return (it.t || '') + ' ' + nrm(it.x); }).join(';') + '|' + (d.route || []).map(nameOf).join(','); };
+  T.stops.forEach(function (n) {
+    var oid = map.s[n.id], o = S.stops.filter(function (x) { return x.id === oid && !usedS[x.id]; })[0] || S.stops.filter(function (x) { return !usedS[x.id] && nrm(x.name) === nrm(n.name); })[0] || null;
+    if (o) usedS[o.id] = true;
+    var id = o ? o.id : nid('b'), olds = o ? S.places.filter(function (p) { return p.area === o.id; }) : [], pm = {}, places = [], ins = [], moved = [], news = [], edited = [];
+    T.places.filter(function (p) { return p.area === n.id; }).forEach(function (p) {
+      var po = map.p[p.id], m = olds.filter(function (x) { return x.id === po && !usedP[x.id]; })[0] || olds.filter(function (x) { return !usedP[x.id] && nrm(x.name) === nrm(p.name); })[0] || olds.filter(function (x) { return !usedP[x.id] && near(x, p); })[0] || null, f;
+      if (m) { usedP[m.id] = true; f = JSON.parse(JSON.stringify(m)); if (['name', 'price', 'tours', 'tips', 'care'].some(function (k) { return p[k] && nrm(p[k]) !== nrm(m[k]); })) edited.push(p.name); f.name = p.name; ['q', 'price', 'tours', 'tips', 'care'].forEach(function (k) { if (p[k]) f[k] = p[k]; }); f.visit = p.visit || f.visit; if (km(m, p) > 0.5) { f.lat = p.lat; f.lon = p.lon; moved.push(p.name); } }
+      else { f = JSON.parse(JSON.stringify(p)); f.id = nid('u'); ins.push(p.name); news.push(f); }
+      f.area = id; pm[p.id] = f.id; places.push(f);
+    });
+    var out = [], kept = [];
+    olds.forEach(function (x) { if (usedP[x.id]) return; if (hand(x)) { kept.push(x.name); places.push(x); } else out.push(x.name); });
+    var stop = { id: id, name: n.name, dates: n.dates, nights: n.nights, note: n.note, days: n.days.map(function (d) { return { title: d.title, items: d.items, route: d.route.map(function (r) { return pm[r]; }).filter(Boolean) }; }) };
+    var nameN = function (r) { var p = places.filter(function (x) { return x.id === r; })[0]; return p ? nrm(p.name) : ''; }, nameO = function (r) { var p = olds.filter(function (x) { return x.id === r; })[0]; return p ? nrm(p.name) : ''; };
+    var so = o ? (o.days || []).map(function (d) { return sig(d, nameO); }) : [], sn = stop.days.map(function (d) { return sig(d, nameN); });
+    var dNew = stop.days.filter(function (d, i) { return so.indexOf(sn[i]) < 0; }).map(function (d) { return d.title; }), tn = stop.days.map(function (d) { return nrm(d.title); }), dOut = o ? (o.days || []).filter(function (d) { return tn.indexOf(nrm(d.title)) < 0; }).map(function (d) { return d.title; }) : [];
+    var txt = []; if (o) { if (nrm(o.name) !== nrm(n.name)) txt.push('nome'); if ((o.dates || '') !== (n.dates || '') || (o.nights || '') !== (n.nights || '')) txt.push('datas'); if ((o.note || '') !== (n.note || '')) txt.push('observação'); if ((o.days || []).length === stop.days.length && !dNew.length && so.join('#') !== sn.join('#')) txt.push('ordem dos dias'); }
+    var changed = !o || ins.length || out.length || moved.length || edited.length || dNew.length || dOut.length || txt.length;
+    list.push({ key: id, kind: !o ? 'nova' : changed ? 'muda' : 'igual', o: o, stop: stop, places: places, ins: ins, out: out, kept: kept, moved: moved, edited: edited, dNew: dNew, dOut: dOut, txt: txt, news: news });
+  });
+  S.stops.forEach(function (o, i) { if (!usedS[o.id]) list.push({ key: o.id, kind: 'sai', o: o, at: i }); });
+  var cur = tripDates(S), dates = T.inicio && T.fim && (T.inicio !== cur.ini || T.fim !== cur.fim) ? { ini: T.inicio, fim: T.fim, de: cur } : null, pick = {};
+  list.forEach(function (e) { pick[e.key] = e.kind !== 'igual' && !(e.kind === 'sai' && extra.cut); }); if (dates) pick._datas = true;
+  return { list: list, dates: dates, pick: pick, mud: extra.mud, duv: extra.duv, cut: extra.cut, miss: extra.miss, chk: {}, any: list.some(function (e) { return e.kind !== 'igual'; }) || !!dates };
+}
+/* Confere a posição dos pontos novos pela busca. Só avisa: o ponto entra onde a IA indicou e pode ser corrigido no mapa. */
+function upCheck(plan) {
+  var q = []; plan.list.forEach(function (e) { (e.news || []).forEach(function (p) { q.push({ p: p, city: e.stop.name }); }); }); q = q.slice(0, 24);
+  var run = function () { var x = q.shift(); if (!x || up === null || up.plan !== plan) return;
+    fetch('https://photon.komoot.io/api/?limit=5&q=' + encodeURIComponent((x.p.q || x.p.name + ', ' + x.city)) + '&lat=' + x.p.lat.toFixed(3) + '&lon=' + x.p.lon.toFixed(3)).then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .then(function (j) { var ok = (j.features || []).some(function (f) { var c = f.geometry && f.geometry.coordinates; return c && km({ lat: c[1], lon: c[0] }, x.p) < 3; }); plan.chk[x.p.id] = ok ? 'ok' : 'nao'; }, function () { plan.chk[x.p.id] = 'erro'; })
+      .then(function () { if (up && up.plan === plan && tab === 'atualizar') { var st = document.getElementById('upchk'); if (st) upChkText(st, plan); } run(); }); };
+  run(); run(); run();
+}
+function upChkText(node, plan) {
+  var all = []; plan.list.forEach(function (e) { (e.news || []).forEach(function (p) { all.push(p); }); }); node.textContent = ''; if (!all.length) return;
+  var wait = all.slice(0, 24).filter(function (p) { return !plan.chk[p.id]; }).length, bad = all.filter(function (p) { return plan.chk[p.id] === 'nao'; }).map(function (p) { return p.name; }), err = all.filter(function (p) { return plan.chk[p.id] === 'erro'; }).length;
+  if (wait) { node.className = 'muted'; node.textContent = 'Conferindo a posição de ' + pl(all.length, 'ponto novo', 'pontos novos') + ' no mapa…'; return; }
+  if (bad.length) { node.className = 'care'; node.textContent = 'Não consegui confirmar a posição de: ' + bad.join(', ') + '. Eles entram onde a IA indicou. Depois de aplicar, confira no mapa e corrija se precisar.'; }
+  else if (err) { node.className = 'muted'; node.textContent = 'Não foi possível conferir a posição dos pontos novos agora. Confira no mapa depois de aplicar.'; }
+  else { node.className = 'muted'; node.textContent = 'Posição dos ' + pl(all.length, 'ponto novo', 'pontos novos') + ' conferida pela busca.'; }
+}
+function upApply() {
+  var P = up.plan, before = JSON.stringify(S), stops = [], places = [], oldPlaces = function (o) { return S.places.filter(function (p) { return p.area === o.id; }); }, n = 0;
+  P.list.forEach(function (e) {
+    if (e.kind === 'sai') return;
+    if ((e.kind === 'nova' && !P.pick[e.key])) return;
+    if (e.kind === 'igual' || (e.kind === 'muda' && !P.pick[e.key])) { stops.push(e.o); places = places.concat(oldPlaces(e.o)); return; }
+    stops.push(e.stop); places = places.concat(e.places); n++;
+  });
+  P.list.forEach(function (e) { if (e.kind !== 'sai') return; if (P.pick[e.key]) { n++; return; } stops.splice(Math.min(e.at, stops.length), 0, e.o); places = places.concat(oldPlaces(e.o)); });
+  if (!stops.length) { toast('O roteiro ficaria sem nenhuma cidade. Marque ao menos uma.'); return; }
+  var who = askName(), now = Date.now(), stays = {}; stops.forEach(function (s) { if (S.stays && S.stays[s.id]) stays[s.id] = S.stays[s.id]; });
+  try { localStorage.setItem(KEY + '-antes', JSON.stringify({ k: upKey(), t: now, js: before })); } catch (e) {}
+  if (fbRef) { try { snapshot(before, now - 1, who + ' · antes de atualizar pela IA'); lastSnap = now; logRows = null; } catch (e) {} }
+  S.stops = stops; S.places = places; S.stays = stays;
+  if (P.dates && P.pick._datas) { S.inicio = P.dates.ini; S.fim = P.dates.fim; n++; }
+  S.atual = { t: now, por: who, mud: (P.mud || []).slice(0, 12) };
+  try { localStorage.removeItem(KEY + '-up'); } catch (e) {}
+  up = null; sel = null; dayKey = ''; routeInfo = null; area = 'all'; save(); tab = 'roteiro'; render(true); document.getElementById('panel').scrollTop = 0; toast('Roteiro atualizado. Dá para voltar atrás no aviso no topo do Roteiro.');
+}
+function upUndoData() { try { var a = JSON.parse(localStorage.getItem(KEY + '-antes') || 'null'); return a && a.k === upKey() && S.atual && a.t === S.atual.t ? a : null; } catch (e) { return null; } }
+function upBanner(root) {
+  if (!S.atual || !S.atual.t || Date.now() - S.atual.t > 14 * 864e5) return;
+  var c = el('div', 'card'), a = upUndoData(); c.id = 'upaviso'; c.appendChild(el('p', 'eyebrow', 'Atualizado pela conversa com a IA'));
+  c.appendChild(el('p', '', (S.atual.por || 'Alguém') + ' atualizou o roteiro em ' + fdate(S.atual.t) + '.'));
+  if (S.atual.mud && S.atual.mud.length) { var d = el('details'), ul = el('ul'); d.appendChild(el('summary', '', 'O que mudou')); S.atual.mud.forEach(function (m) { ul.appendChild(el('li', '', m)); }); d.appendChild(ul); c.appendChild(d); }
+  var r = el('div', 'row');
+  if (a) r.appendChild(btn('Voltar ao roteiro de antes', 'small danger', function () { if (!sure('Voltar ao roteiro de antes da atualização? O que foi editado depois dela também se perde.')) return; try { S = JSON.parse(a.js); } catch (e) { toast('Não foi possível voltar.'); return; } try { localStorage.removeItem(KEY + '-antes'); } catch (e) {} sel = null; dayKey = ''; routeInfo = null; area = 'all'; save(); render(true); toast('Roteiro de antes restaurado.'); }));
+  r.appendChild(btn('Ok, fechar aviso', 'small', function () { delete S.atual; try { localStorage.removeItem(KEY + '-antes'); } catch (e) {} save(); render(false); }));
+  c.appendChild(r);
+  if (!a && fbRef) c.appendChild(el('p', 'muted', 'A versão anterior está guardada em Viagens, em Ver versões guardadas.'));
+  root.appendChild(c);
+}
+function panelAtualizar(root) {
+  if (!up) up = { resp: '', plan: null, err: '', copied: false };
+  var bar = el('div', 'wbar'), bk = btn('', 'ib', function () { up = null; go('roteiro'); }); bk.appendChild(icon('i-back')); bk.setAttribute('aria-label', 'Voltar para o Roteiro'); bar.appendChild(bk); bar.appendChild(el('strong', 'grow', 'Atualizar roteiro')); root.appendChild(bar);
+  if (up.plan) { upCompare(root); return; }
+  root.appendChild(el('h1', 'big', 'Atualizar com a conversa da IA'));
+  root.appendChild(el('p', 'muted', 'Para quando você já conversou com uma IA sobre o roteiro e quer trazer o resultado para cá. Você revisa tudo antes de aplicar.'));
+  var c1 = el('div', 'card'); c1.appendChild(el('p', 'eyebrow', 'Passo 1')); c1.appendChild(el('h3', '', 'Leve o pedido para a conversa'));
+  c1.appendChild(el('p', '', 'Copie o pedido e cole na mesma conversa em que vocês decidiram as mudanças (ChatGPT, Claude, Gemini). Ele leva o roteiro como está hoje e pede a versão final.'));
+  var text = upPrompt();
+  c1.appendChild(btn(up.copied ? 'Copiar o pedido de novo' : 'Copiar pedido', up.copied ? 'big' : 'primary big', function () {
+    var done = function () { up.copied = true; try { localStorage.setItem(KEY + '-up', JSON.stringify({ k: upKey(), h: upHash(S), t: Date.now() })); } catch (e) {} render(false); toast('Pedido copiado. Cole na conversa com a IA.'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { toast('Não foi possível copiar sozinho. Abra o pedido abaixo, selecione tudo e copie.'); }); else toast('Abra o pedido abaixo, selecione tudo e copie.');
+  }));
+  var det = el('details'), ta = el('textarea'); ta.readOnly = true; ta.rows = 6; ta.value = text; ta.id = 'uppedido'; ta.setAttribute('aria-label', 'Pedido para a IA'); det.appendChild(el('summary', '', 'Ver o pedido')); det.appendChild(ta); c1.appendChild(det);
+  c1.appendChild(el('p', 'muted', 'O pedido tem ' + Math.round(text.length / 1000) + ' mil letras. Não vai junto: voos, documentos, custos, despesas e hospedagens.'));
+  root.appendChild(c1);
+  var c2 = el('div', 'card'); c2.appendChild(el('p', 'eyebrow', 'Passo 2')); c2.appendChild(el('h3', '', 'Traga a resposta'));
+  c2.appendChild(el('p', '', 'A IA responde com um bloco de código. Copie pelo botão Copiar do bloco e cole aqui.'));
+  var pa = el('textarea', 'paste'); pa.id = 'upresp'; pa.placeholder = 'Cole aqui a resposta da IA'; pa.value = up.resp; pa.setAttribute('aria-label', 'Resposta da IA'); pa.addEventListener('input', function () { up.resp = pa.value; });
+  c2.appendChild(pa);
+  var read = function () {
+    up.resp = pa.value; up.err = ''; if (!up.resp.trim()) { up.err = 'Cole a resposta da IA antes.'; render(false); return; }
+    try { var T = cleanTrip(up.resp), info = cleanTrip.info || {}; up.plan = upPlan(T, cleanTrip.map, { mud: cleanTrip.extra.mud, duv: cleanTrip.extra.duv, cut: !!info.cut, miss: info.miss || [] }); upCheck(up.plan); } catch (e) { up.err = (e.message || 'Não consegui ler a resposta.') + (/Não encontrei/.test(e.message || '') ? ' Confira se você copiou o bloco de código da resposta, e não só o texto em volta.' : ''); }
+    render(false); document.getElementById('panel').scrollTop = 0;
+  };
+  var rw = el('div', 'row');
+  if (navigator.clipboard && navigator.clipboard.readText) rw.appendChild(btn('Colar', 'small', function () { navigator.clipboard.readText().then(function (v) { pa.value = v || ''; up.resp = pa.value; if (!v) toast('Não havia texto copiado.'); }, function () { toast('O navegador não deixou colar sozinho. Toque na caixa e cole.'); }); }));
+  rw.appendChild(btn('Ver o que muda', 'primary', read)); c2.appendChild(rw);
+  if (up.err) c2.appendChild(el('p', 'care', up.err));
+  root.appendChild(c2);
+}
+function upCompare(root) {
+  var P = up.plan; root.appendChild(el('h1', 'big', 'Confira antes de aplicar'));
+  if (P.cut) root.appendChild(el('p', 'care', 'A resposta veio cortada' + (P.miss.length ? ' (faltou: ' + P.miss.join(', ') + ')' : '') + '. O que não veio pode parecer que foi tirado. Por segurança, nenhuma cidade está marcada para sair. O melhor é pedir à IA: "reenvie o JSON completo" e colar de novo.'));
+  if (!P.any) { root.appendChild(el('p', '', 'A resposta é igual ao roteiro atual. Não há nada para aplicar.')); }
+  if (P.mud.length) { var cm = el('div', 'card'), ul = el('ul'); cm.appendChild(el('h3', '', 'O que a IA disse que mudou')); P.mud.forEach(function (m) { ul.appendChild(el('li', '', m)); }); cm.appendChild(ul); root.appendChild(cm); }
+  if (P.duv.length) { var cd = el('div', 'card'), u2 = el('ul'); cd.appendChild(el('h3', '', 'Dúvidas que a IA deixou')); P.duv.forEach(function (m) { u2.appendChild(el('li', '', m)); }); cd.appendChild(u2); root.appendChild(cd); }
+  var chk = function (key, label) { var w = el('label', 'row'), i = el('input'); i.type = 'checkbox'; i.checked = !!P.pick[key]; i.style.width = '22px'; i.style.minHeight = '22px'; i.style.flex = 'none'; i.addEventListener('change', function () { P.pick[key] = i.checked; }); w.appendChild(i); w.appendChild(el('span', 'grow', label)); return w; };
+  var line = function (c, label, arr) { if (!arr.length) return; var p = el('p', ''); p.appendChild(el('strong', '', label + ': ')); p.appendChild(document.createTextNode(arr.slice(0, 8).join(', ') + (arr.length > 8 ? ' e mais ' + (arr.length - 8) : ''))); c.appendChild(p); };
+  if (P.dates) { var c0 = el('div', 'card'); c0.appendChild(el('h3', '', 'Datas da viagem')); c0.appendChild(el('p', '', (P.dates.de.ini ? 'De ' + P.dates.de.ini.split('-').reverse().join('/') + ' a ' + P.dates.de.fim.split('-').reverse().join('/') + ' para ' : 'Passam a ser ') + P.dates.ini.split('-').reverse().join('/') + ' a ' + P.dates.fim.split('-').reverse().join('/') + '.')); c0.appendChild(chk('_datas', 'Aplicar as datas novas')); if (S.stays && Object.keys(S.stays).length) c0.appendChild(el('p', 'muted', 'As hospedagens não mudam sozinhas. Confira as datas de cada uma depois.')); root.appendChild(c0); }
+  var same = [];
+  P.list.forEach(function (e) {
+    if (e.kind === 'igual') { same.push(e.o.name); return; }
+    var c = el('div', 'card'); c.className = 'card upc';
+    if (e.kind === 'sai') { c.appendChild(el('p', 'eyebrow', 'Sai do roteiro')); c.appendChild(el('h3', '', e.o.name)); c.appendChild(el('p', 'muted', pl((e.o.days || []).length, 'dia', 'dias') + ' e ' + pl(S.places.filter(function (p) { return p.area === e.o.id; }).length, 'ponto', 'pontos') + (S.stays && S.stays[e.o.id] ? '. A hospedagem desta cidade também sai.' : '.'))); c.appendChild(chk(e.key, 'Tirar ' + e.o.name)); root.appendChild(c); return; }
+    c.appendChild(el('p', 'eyebrow', e.kind === 'nova' ? 'Cidade nova' : 'Muda')); c.appendChild(el('h3', '', e.stop.name));
+    if (e.kind === 'nova') c.appendChild(el('p', 'muted', [e.stop.dates, pl(e.stop.days.length, 'dia', 'dias'), pl(e.places.length, 'ponto', 'pontos')].filter(Boolean).join(' · ')));
+    if (e.txt.length) line(c, 'Muda', e.txt);
+    if (e.kind === 'muda') { line(c, 'Dias novos ou alterados', e.dNew); line(c, 'Dias que saem', e.dOut); }
+    line(c, 'Pontos que entram', e.ins); line(c, 'Pontos que saem', e.out); line(c, 'Pontos com texto alterado', e.edited); line(c, 'Pontos que mudam de lugar no mapa', e.moved); line(c, 'Ficam, porque alguém adicionou à mão', e.kept);
+    c.appendChild(chk(e.key, e.kind === 'nova' ? 'Incluir ' + e.stop.name : 'Aplicar as mudanças em ' + e.stop.name)); root.appendChild(c);
+  });
+  if (same.length) root.appendChild(el('p', 'muted', 'Sem mudança: ' + same.join(', ') + '.'));
+  var st = el('p', 'muted'); st.id = 'upchk'; root.appendChild(st); upChkText(st, P);
+  root.appendChild(el('p', 'muted', 'Não mudam por aqui: voos, documentos, checklist, custos previstos, despesas e hospedagens das cidades que ficam.'));
+  var r = el('div', 'row');
+  if (P.any) r.appendChild(btn('Aplicar o que está marcado', 'primary', function () {
+    var b = null; try { b = JSON.parse(localStorage.getItem(KEY + '-up') || 'null'); } catch (e) {}
+    if (b && b.k === upKey() && b.h !== upHash(S) && !sure('O roteiro foi editado depois que o pedido foi copiado. Nas cidades marcadas, essas edições serão substituídas pela versão da IA. Aplicar mesmo assim?')) return;
+    upApply(); }));
+  r.appendChild(btn('Colar outra resposta', 'small', function () { up.plan = null; up.resp = ''; render(false); }));
+  root.appendChild(r);
 }
 /* Custos previstos (módulo opcional, ligado por viagem em S.custosOn). Cada valor guarda a origem (estimativa da IA ou informado por alguém) e a fonte.
    Ficam em S.custos; a cotação para real em S.cambio; o número de viajantes em S.viajantes. */
@@ -1451,7 +1620,7 @@ function render(fit) {
   renderChips();
   var root = document.getElementById('panel'); root.textContent = '';
   if (v === 'mapa') mapTop(root);
-  if (tab === 'ponto') panelPonto(root); else if (tab === 'dia') panelDia(root); else if (tab === 'roteiro') panelRoteiro(root); else if (tab === 'viagens') panelViagens(root); else if (tab === 'nova') panelNova(root); else if (tab === 'ideias') panelIdeias(root); else if (tab === 'novidades') panelNovidades(root); else if (tab === 'sobre') panelSobre(root); else if (tab === 'custos') panelCustos(root); else if (tab === 'gerenciar') panelGerenciar(root); else panelPrep(root);
+  if (tab === 'ponto') panelPonto(root); else if (tab === 'dia') panelDia(root); else if (tab === 'roteiro') panelRoteiro(root); else if (tab === 'viagens') panelViagens(root); else if (tab === 'nova') panelNova(root); else if (tab === 'ideias') panelIdeias(root); else if (tab === 'novidades') panelNovidades(root); else if (tab === 'sobre') panelSobre(root); else if (tab === 'custos') panelCustos(root); else if (tab === 'gerenciar') panelGerenciar(root); else if (tab === 'atualizar') panelAtualizar(root); else panelPrep(root);
   if (v !== 'mapa') { if (fit) needFit = true; lastView = v; return; }
   if (lastView !== 'mapa') { map.invalidateSize(); if (needFit) fit = true; }
   if (fit) needFit = false; lastView = v; drawMap(fit);
