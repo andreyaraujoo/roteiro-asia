@@ -85,6 +85,12 @@
           "$k": {
             ".validate": "newData.child('de').isString() && newData.child('para').isString() && newData.child('v').isNumber() && newData.child('v').val() > 0"
           }
+        },
+        "guias": {
+          ".write": "auth != null && root.child('admin').val() === auth.uid",
+          "$ponto": {
+            ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 60"
+          }
         }
       }
     },
@@ -114,6 +120,18 @@
         "usado": {
           ".write": "auth != null && data.parent().exists() && !data.exists() && newData.child('uid').val() === auth.uid && newData.child('name').isString() && newData.child('name').val().length <= 60"
         }
+      }
+    },
+    "guias": {
+      "$guia": {
+        ".read": "auth != null && (root.child('admin').val() === auth.uid || (root.child('pessoas').child(auth.uid).exists() && data.child('status').val() === 'aprovado'))",
+        ".write": "auth != null && root.child('admin').val() === auth.uid"
+      }
+    },
+    "guiasAudio": {
+      "$guia": {
+        ".read": "auth != null && (root.child('admin').val() === auth.uid || (root.child('pessoas').child(auth.uid).exists() && root.child('guias').child($guia).child('status').val() === 'aprovado'))",
+        ".write": "auth != null && root.child('admin').val() === auth.uid"
       }
     }
   }

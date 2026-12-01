@@ -141,7 +141,30 @@ textarea.paste{border:2px dashed var(--action);min-height:150px;padding:16px;fon
 .sum .name{font-family:var(--display);font-size:22px;line-height:1.2}
 ol.how{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:15px}
 .col{display:flex;flex-direction:column;gap:10px}
-#toast{position:fixed;left:12px;right:12px;bottom:76px;background:var(--ink);color:var(--paper);padding:12px 16px;border-radius:var(--r);z-index:2000;display:none}
+#toast{position:fixed;left:12px;right:12px;bottom:76px;background:var(--ink);color:var(--paper);padding:12px 16px;border-radius:var(--r);z-index:4000;display:none}
+.gbtn{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;min-height:40px;margin-top:6px;padding:0 14px 0 6px;border:1px solid var(--action);background:var(--action-soft);color:var(--action);border-radius:999px;font-size:14px;text-align:left}
+.gbtn .dot{width:28px;height:28px;border-radius:50%;background:var(--action);display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.gbtn .dot svg,.gplay svg{fill:#fff;stroke:none}
+.gbtn .len{font-weight:400;color:var(--ink-2)}
+.gbtn.ouvido{background:transparent}
+.gdia{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-top:4px}
+#gscrim{position:fixed;inset:0;background:rgba(27,33,29,.45);z-index:3000}
+#gsheet{position:fixed;left:0;right:0;bottom:0;z-index:3001;max-height:90vh;max-height:90dvh;display:flex;flex-direction:column;background:var(--surface);border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+@media (min-width:640px){#gsheet{left:50%;right:auto;width:560px;margin-left:-280px}}
+.gtop{padding:12px 16px 0;display:flex;flex-direction:column;gap:12px}
+.ghead{display:flex;gap:8px;align-items:flex-start}
+.ghead .ib{font-size:30px;font-weight:400;line-height:1}
+.gplayer{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;background:var(--paper);border-radius:14px;padding:12px}
+.gplay{width:52px;height:52px;min-height:52px;border-radius:50%;padding:0;border:0;background:var(--action);display:flex;align-items:center;justify-content:center}
+.gplayer input[type=range]{width:100%;accent-color:var(--action);margin:0;min-height:28px}
+.gmeta{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.gmeta .seg button{min-height:32px;padding:0 8px;font-size:13px}
+.gmsg{grid-column:1/-1}
+.gbody{overflow-y:auto;padding:8px 16px 16px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
+.gbody p{max-width:62ch}
+ul.gfacts{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px}
+.gnav{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:12px 16px}
+.gnav button{max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -215,7 +238,7 @@ function joinGroup(code, seed) {
 function openTrip(id) {
   if (!window.FB || !user || !id) return;
   tripId = id; group = ''; invite = ''; members = null; exp = null; pays = null; tpeople = null; eedit = ''; ef = null; try { localStorage.setItem(KEY + '-trip', id); localStorage.removeItem(KEY + '-grupo'); } catch (e) {} if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-  connect('trips/' + id, false);
+  connect('trips/' + id, false); loadGuias(id);
   myRole = ''; window.FB.ref('trips/' + id + '/members/' + user.uid + '/role').once('value').then(function (s) { if (tripId === id) { myRole = s.val() || ''; if (tab === 'viagens' || tab === 'gerenciar') render(false); } }).catch(function () {});
   window.FB.ref('trips/' + id + '/invite').once('value').then(function (s) { if (tripId === id) { invite = s.val() || ''; if (tab === 'viagens') render(false); } }).catch(function () {});
 }
@@ -239,7 +262,7 @@ function connect(path, seed) {
   }, function () { groupState = 'erro'; if (fbRef === ref) { fbRef = null; if (tripId) { tripId = ''; try { localStorage.removeItem(KEY + '-trip'); } catch (e) {} } render(false); } toast('Sem acesso a este roteiro. Peça um novo convite.'); });
 }
 document.addEventListener('focusout', function () { setTimeout(function () { if (pendingRemote) { var ae = document.activeElement; if (!(ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT'))) { var v = pendingRemote; pendingRemote = null; if (v.t > lastT) applyRemote(v); } } }, 300); });
-function leaveGroup() { exp = null; pays = null; tpeople = null; eedit = ''; ef = null; if (fbRef) fbRef.child('t').off(); fbRef = null; group = ''; tripId = ''; invite = ''; members = null; groupState = 'off'; try { localStorage.removeItem(KEY + '-grupo'); localStorage.removeItem(KEY + '-trip'); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
+function leaveGroup() { exp = null; pays = null; tpeople = null; eedit = ''; ef = null; if (fbRef) fbRef.child('t').off(); fbRef = null; group = ''; tripId = ''; invite = ''; members = null; groupState = 'off'; tguias = null; gClose(); try { localStorage.removeItem(KEY + '-grupo'); localStorage.removeItem(KEY + '-trip'); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
 /* Roteiro criado por IA: o site gera o pedido, a pessoa cola a resposta e o site confere antes de usar. */
 var BUD = { eco: ['Econômica', 'Gastar o mínimo: hospedagem simples e bem localizada, transporte público, comida de rua e de mercado, passeios gratuitos ou baratos.'], med: ['Intermediária', 'Conforto sem exagero: hotéis de categoria média, bons restaurantes locais, alguns passeios pagos e transporte por aplicativo quando compensar.'], lux: ['Luxo', 'O melhor de cada lugar: hotéis de alto padrão, restaurantes renomados, passeios privativos e traslados com motorista.'] };
 function aiPrompt(dest, when, who, pace, flights, file, bud, n) {
@@ -981,6 +1004,7 @@ function panelPonto(root) {
   c.appendChild(el('p', 'eyebrow', stopName(p.area)));
   if (editing) { var ni = el('input'); ni.type = 'text'; ni.value = p.name; ni.setAttribute('aria-label', 'Nome do ponto'); ni.addEventListener('change', function () { if (ni.value.trim()) { p.name = ni.value.trim(); save(); } }); c.appendChild(ni); }
   else c.appendChild(el('h2', '', p.name));
+  var gbp = editing ? null : guiaBtn(p); if (gbp) c.appendChild(gbp);
   c.appendChild(photoBox(p));
   if (editing) { var w0 = el('div'); w0.appendChild(el('p', 'label', 'Link de outra foto (opcional)')); var ii = el('input'); ii.type = 'text'; ii.id = 'fotolink'; ii.placeholder = 'https://...'; ii.value = p.img || ''; ii.setAttribute('aria-label', 'Link de outra foto'); ii.addEventListener('change', function () { var v = ii.value.trim(); if (v && !/^https:\/\//.test(v)) { toast('O link precisa começar com https://'); return; } p.img = v; save(); render(false); }); w0.appendChild(ii); c.appendChild(w0); }
   var r1 = el('div', 'row'); r1.appendChild(link('Ver no Google Maps', gSearch(gq(p)), 'btn fill'));
@@ -1030,7 +1054,7 @@ function panelDia(root) {
   rp.forEach(function (p, i) {
     var li = el('li'), leg = legs ? legs[st ? i : i - 1] : null; if (leg) move += leg.t; visit += (p.visit != null ? p.visit : 60);
     li.appendChild(el('span', 'n', String(i + 1)));
-    var mid = el('div'); mid.appendChild(el('div', '', p.name)); mid.appendChild(el('div', 'muted', (leg ? fmin(leg.t) + ' de deslocamento (' + fkm(leg.d) + ') · ' : '') + 'visita de ' + fmin(p.visit != null ? p.visit : 60))); li.appendChild(mid);
+    var mid = el('div'); mid.appendChild(el('div', '', p.name)); mid.appendChild(el('div', 'muted', (leg ? fmin(leg.t) + ' de deslocamento (' + fkm(leg.d) + ') · ' : '') + 'visita de ' + fmin(p.visit != null ? p.visit : 60))); var gbd = guiaBtn(p); if (gbd) mid.appendChild(gbd); li.appendChild(mid);
     var act = el('div', 'row');
     if (i > 0) { var up = btn('↑', 'small', function () { day.route.splice(i - 1, 0, day.route.splice(i, 1)[0]); routeInfo = null; save(); render(false); }); up.setAttribute('aria-label', 'Subir ' + p.name); act.appendChild(up); }
     var rm = btn('Tirar', 'small', function () { day.route.splice(day.route.indexOf(p.id), 1); routeInfo = null; save(); render(false); }); rm.setAttribute('aria-label', 'Tirar ' + p.name); act.appendChild(rm);
@@ -1145,6 +1169,97 @@ function dayForm(s, si, di) {
   r2.appendChild(btn('Remover este dia', 'small danger', function () { if (!redit.novo && !sure('Remover "' + s.days[di].title + '" do roteiro' + (fbRef ? ', para todo o grupo?' : '?') + ' Os pontos continuam no mapa.')) return; s.days.splice(di, 1); redit = null; dayKey = ''; routeInfo = null; save(); render(false); }));
   f.appendChild(r2); return f;
 }
+/* Guia dos lugares: história, curiosidades e áudio de cada ponto turístico. O texto fica em /guias/<guia>, o áudio em pedaços (base64) em /guiasAudio/<guia>
+   e a ligação com os pontos da viagem em /trips/<id>/guias/<id do ponto>. Só quem entrou no site lê; quem publica é o administrador, pelos scripts de tools/guias. */
+var tguias = null, gcache = {}, gaudio = {}, gopen = '', gfrom = '', grate = 1, heard = {};
+try { heard = JSON.parse(localStorage.getItem(KEY + '-ouvidos')) || {}; } catch (e) { heard = {}; }
+function loadGuias(id) {
+  tguias = null; if (!window.FB || !id) return;
+  window.FB.ref('trips/' + id + '/guias').once('value').then(function (s) {
+    if (tripId !== id) return; var v = s.val() || {}, m = {};
+    Object.keys(v).forEach(function (k) { if (typeof v[k] === 'string' && /^[a-z0-9-]{2,60}$/.test(v[k])) m[k] = v[k]; });
+    tguias = m; Object.keys(m).forEach(function (k) { guiaMeta(m[k]); });
+  }).catch(function () { if (tripId === id) tguias = {}; });
+}
+function cleanGuia(v) {
+  v = v || {};
+  var arr = function (a) { if (a && !Array.isArray(a) && typeof a === 'object') a = Object.keys(a).sort(function (x, y) { return x - y; }).map(function (k) { return a[k]; }); return (Array.isArray(a) ? a : []).map(function (x) { return String(x || '').trim().slice(0, 2000); }).filter(Boolean).slice(0, 12); };
+  return { nome: String(v.nome || '').slice(0, 120), cidade: String(v.cidade || '').slice(0, 120), historia: arr(v.historia), curiosidades: arr(v.curiosidades), dur: +v.dur > 0 ? Math.round(+v.dur) : 0, partes: Math.min(200, Math.max(0, Math.floor(+v.partes || 0))), mime: /^audio\/[a-z0-9.+-]{2,30}$/.test(v.mime || '') ? v.mime : 'audio/mp4', status: v.status === 'aprovado' ? 'aprovado' : 'rascunho', t: +v.t || 0 };
+}
+function gRefresh() { if (tab !== 'dia' && tab !== 'ponto' && tab !== 'roteiro') return; var ae = document.activeElement; if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT')) return; render(false); }
+function guiaMeta(g) {
+  if (gcache[g]) return; gcache[g] = 'carregando';
+  window.FB.ref('guias/' + g).once('value').then(function (s) { gcache[g] = s.exists() ? cleanGuia(s.val()) : 'sem'; if (typeof gcache[g] === 'object') gRefresh(); }, function () { gcache[g] = 'negado'; });
+}
+function gOk(g) { return !!(g && gcache[g] && typeof gcache[g] === 'object' && (gcache[g].historia.length || gcache[g].partes)); }
+function fsec(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function gIcon(pause, size) { var ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', size); s.setAttribute('height', size); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', pause ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4.5v15l13-7.5z'); s.appendChild(p); return s; }
+/* Botão do guia num ponto. Com nome = true (lista do Roteiro), mostra o nome do lugar no lugar de "História e curiosidades". */
+function guiaBtn(p, nome) {
+  var g = tripId && tguias && tguias[p.id]; if (!gOk(g)) return null; var G = gcache[g];
+  var b = btn('', 'gbtn' + (heard[g] ? ' ouvido' : ''), function () { gfrom = g; openGuia(g); }), d = el('span', 'dot'); b.dataset.g = g; d.appendChild(gIcon(false, 12)); b.appendChild(d);
+  b.appendChild(el('span', '', nome ? (G.nome || p.name) : 'História e curiosidades'));
+  var extra = [G.dur ? Math.max(1, Math.round(G.dur / 60)) + ' min' : '', heard[g] ? 'ouvido' : '', G.status !== 'aprovado' ? 'rascunho, só você vê' : ''].filter(Boolean).join(' · ');
+  if (extra) b.appendChild(el('span', 'len', '· ' + extra));
+  b.setAttribute('aria-label', 'Abrir o guia de ' + (G.nome || p.name)); return b;
+}
+/* Ordem dos guias para Anterior e Próximo: a do roteiro, dia a dia; pontos com guia fora das rotas vêm no fim. */
+function guiaOrdem() {
+  var out = [], add = function (pid) { var g = tguias && tguias[pid]; if (gOk(g) && out.indexOf(g) < 0) out.push(g); };
+  S.stops.forEach(function (s) { s.days.forEach(function (d) { (d.route || []).forEach(add); }); }); S.places.forEach(function (p) { add(p.id); });
+  return out;
+}
+function guiaAudio(g) {
+  var G = gcache[g]; if (gaudio[g]) return Promise.resolve(gaudio[g]); if (!G.partes) return Promise.reject(new Error('sem'));
+  var ps = []; for (var i = 0; i < G.partes; i++) ps.push(window.FB.ref('guiasAudio/' + g + '/' + i).once('value').then(function (s) { var v = s.val(); if (typeof v !== 'string') throw new Error('parte'); return v; }));
+  return Promise.all(ps).then(function (parts) { var bin = atob(parts.join('')), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); gaudio[g] = URL.createObjectURL(new Blob([u], { type: G.mime })); return gaudio[g]; });
+}
+function gKey(e) {
+  var sh = document.getElementById('gsheet'); if (!sh) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeGuia(); return; }
+  if (e.key !== 'Tab') return;
+  var f = [].slice.call(sh.querySelectorAll('button,input')).filter(function (x) { return !x.disabled; }); if (!f.length) return;
+  if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+}
+function openGuia(g) {
+  if (!gOk(g)) return; var G = gcache[g]; gClose(); gopen = g;
+  var sc = el('div'); sc.id = 'gscrim'; sc.addEventListener('click', function () { closeGuia(); });
+  var sh = el('div'); sh.id = 'gsheet'; sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); sh.setAttribute('aria-labelledby', 'gtitle');
+  var top = el('div', 'gtop'), hd = el('div', 'ghead'), tt = el('div', 'grow'), h = el('h2', '', G.nome); h.id = 'gtitle';
+  tt.appendChild(el('p', 'eyebrow', G.status === 'aprovado' ? 'Guia do lugar' : 'Rascunho: só você vê')); tt.appendChild(h); if (G.cidade) tt.appendChild(el('p', 'muted', G.cidade));
+  var x = btn('×', 'ib', function () { closeGuia(); }); x.id = 'gclose'; x.setAttribute('aria-label', 'Fechar guia'); hd.appendChild(tt); hd.appendChild(x); top.appendChild(hd);
+  if (G.partes) {
+    var pl = el('div', 'gplayer'), au = el('audio'), pb = btn('', 'gplay', function () { if (!au.src) return; if (au.paused) au.play().catch(function () { msg.textContent = 'Não foi possível tocar o áudio neste aparelho.'; msg.hidden = false; }); else au.pause(); });
+    var right = el('div', 'col'), rg = el('input'), meta = el('div', 'gmeta'), tm = el('span', '', '0:00 / ' + fsec(G.dur)), sp = el('div', 'seg'), msg = el('p', 'muted gmsg', 'Carregando o áudio…');
+    right.style.gap = '6px'; au.preload = 'auto'; pb.appendChild(gIcon(false, 20)); pb.setAttribute('aria-label', 'Ouvir'); pb.disabled = true;
+    rg.type = 'range'; rg.min = '0'; rg.max = String(G.dur || 1); rg.step = '1'; rg.value = '0'; rg.disabled = true; rg.setAttribute('aria-label', 'Posição do áudio');
+    var setP = function () { pb.textContent = ''; pb.appendChild(gIcon(!au.paused, 20)); pb.setAttribute('aria-label', au.paused ? 'Ouvir' : 'Pausar'); };
+    var total = function () { return isFinite(au.duration) && au.duration > 0 ? au.duration : G.dur; };
+    au.addEventListener('loadedmetadata', function () { au.playbackRate = grate; rg.max = String(Math.round(total())); tm.textContent = fsec(au.currentTime) + ' / ' + fsec(total()); });
+    au.addEventListener('timeupdate', function () { rg.value = String(Math.floor(au.currentTime)); tm.textContent = fsec(au.currentTime) + ' / ' + fsec(total()); });
+    au.addEventListener('play', setP); au.addEventListener('pause', setP);
+    au.addEventListener('ended', function () { heard[g] = 1; try { localStorage.setItem(KEY + '-ouvidos', JSON.stringify(heard)); } catch (e) {} setP(); });
+    rg.addEventListener('input', function () { au.currentTime = +rg.value; });
+    [[1, '1x'], [1.25, '1,25x'], [1.5, '1,5x']].forEach(function (r) { var b = btn(r[1], grate === r[0] ? 'on' : '', function () { grate = r[0]; au.playbackRate = grate; [].forEach.call(sp.children, function (c) { c.className = c === b ? 'on' : ''; c.setAttribute('aria-pressed', c === b ? 'true' : 'false'); }); }); b.setAttribute('aria-pressed', grate === r[0] ? 'true' : 'false'); sp.appendChild(b); });
+    sp.setAttribute('role', 'group'); sp.setAttribute('aria-label', 'Velocidade'); meta.appendChild(tm); meta.appendChild(sp); right.appendChild(rg); right.appendChild(meta);
+    pl.appendChild(pb); pl.appendChild(right); pl.appendChild(msg); pl.appendChild(au); top.appendChild(pl);
+    var load = function () { msg.textContent = 'Carregando o áudio…'; msg.hidden = false; guiaAudio(g).then(function (url) { if (gopen !== g) return; au.src = url; pb.disabled = false; rg.disabled = false; msg.hidden = true; }, function () { if (gopen !== g) return; msg.textContent = 'Não foi possível carregar o áudio. Confira a internet e tente de novo.'; var again = btn('Tentar de novo', 'small', function () { again.remove(); load(); }); msg.appendChild(document.createTextNode(' ')); msg.appendChild(again); }); };
+    load();
+  }
+  var body = el('div', 'gbody');
+  if (G.historia.length) { body.appendChild(el('p', 'label', 'A história')); G.historia.forEach(function (t) { body.appendChild(el('p', '', t)); }); }
+  if (G.curiosidades.length) { body.appendChild(el('p', 'label', 'Curiosidades')); var ul = el('ul', 'gfacts'); G.curiosidades.forEach(function (t) { ul.appendChild(el('li', '', t)); }); body.appendChild(ul); }
+  var ord = guiaOrdem(), k = ord.indexOf(g), pv = ord[k - 1], nx = ord[k + 1], nav = el('div', 'gnav');
+  var bp = btn(pv ? '‹ ' + gcache[pv].nome : '‹ Anterior', 'small', function () { if (pv) openGuia(pv); }), bn = btn(nx ? gcache[nx].nome + ' ›' : 'Próximo ›', 'small', function () { if (nx) openGuia(nx); });
+  bp.disabled = !pv; bn.disabled = !nx; bp.setAttribute('aria-label', pv ? 'Guia anterior: ' + gcache[pv].nome : 'Sem guia anterior'); bn.setAttribute('aria-label', nx ? 'Próximo guia: ' + gcache[nx].nome : 'Sem próximo guia'); nav.appendChild(bp); nav.appendChild(bn);
+  sh.appendChild(top); sh.appendChild(body); sh.appendChild(nav);
+  document.body.appendChild(sc); document.body.appendChild(sh); document.addEventListener('keydown', gKey); x.focus();
+}
+function gClose() { var sh = document.getElementById('gsheet'), sc = document.getElementById('gscrim'); if (sh) { var a = sh.querySelector('audio'); if (a) a.pause(); sh.remove(); } if (sc) sc.remove(); document.removeEventListener('keydown', gKey); }
+function closeGuia() {
+  gClose(); gopen = ''; gRefresh();
+  var b = gfrom && document.querySelector('.gbtn[data-g="' + gfrom + '"]'); if (b) b.focus();
+}
 function panelRoteiro(root) {
   upBanner(root);
   root.appendChild(btn('Atualizar com a conversa da IA', 'small', function () { up = null; go('atualizar'); }));
@@ -1160,6 +1275,7 @@ function panelRoteiro(root) {
       var db = btn('', 'ib', function () { redit = { type: 'day', si: si, di: di, data: { title: d.title || '', items: d.items.map(function (it) { return { t: it.t || '', x: it.x || '' }; }) } }; render(false); }); db.appendChild(icon('i-pen')); db.setAttribute('aria-label', 'Editar o dia ' + d.title); dh.appendChild(db); dv.appendChild(dh);
       d.items.forEach(function (it) { var a = el('div', 'act'); a.appendChild(el('b', '', it.t)); a.appendChild(el('span', '', it.x)); dv.appendChild(a); });
       if (!d.items.length) dv.appendChild(el('p', 'muted', 'Sem atividades neste dia.'));
+      var gd = el('div', 'gdia'); (d.route || []).forEach(function (pid) { var p = byId(pid), gb = p && guiaBtn(p, true); if (gb) gd.appendChild(gb); }); if (gd.children.length) { gd.insertBefore(el('p', 'label', 'Guias do dia'), gd.firstChild); dv.appendChild(gd); }
       c.appendChild(dv);
     });
     c.appendChild(btn('Adicionar dia em ' + s.name, 'small', function () { s.days.push({ title: '', items: [], route: [] }); redit = { type: 'day', si: si, di: s.days.length - 1, novo: true, data: { title: '', items: [{ t: '', x: '' }] } }; render(false); }));
@@ -1694,7 +1810,7 @@ function start(base) {
       auth.onAuthStateChanged(function (u) {
         user = u || null; if (user) loginErr = '';
         if (user) { gateCheck(); loadTrips(); if (pendingInv) acceptInvite(); else if (!fbRef) { var last = ''; try { last = localStorage.getItem(KEY + '-trip') || ''; } catch (e) {} if (last) openTrip(last); else if (!group && (tab === 'ponto' || tab === 'sobre') && !sitePend) tab = 'viagens'; } }
-        else { pessoa = null; isAdmin = false; adminUid = null; siteInv = ''; people = null; myRole = ''; myInv = null; invMsg = ''; myTrips = null; myPlaces = []; wsel = ''; reqs = null; if (tripId) leaveGroup(); }
+        else { gcache = {}; tguias = null; pessoa = null; isAdmin = false; adminUid = null; siteInv = ''; people = null; myRole = ''; myInv = null; invMsg = ''; myTrips = null; myPlaces = []; wsel = ''; reqs = null; if (tripId) leaveGroup(); }
         render(false);
       });
     }
