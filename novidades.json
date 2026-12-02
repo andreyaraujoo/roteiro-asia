@@ -1,5 +1,20 @@
 [
   {
+    "id": "2026-12-01-guia-dos-lugares",
+    "d": "01/12/2026",
+    "t": "Guia dos lugares: história e áudio dos pontos turísticos",
+    "o": "Os pontos turísticos do roteiro começaram a ganhar um guia, como o de um guia turístico: a história do lugar, curiosidades e um áudio em português para ouvir antes ou durante a visita. Os primeiros são o Grande Palácio e o Wat Pho, em Bangkok. Os textos foram escritos com base em fontes confiáveis.",
+    "c": [
+      "Abra Roteiro e procure Guias do dia no dia do passeio.",
+      "Toque no nome do lugar para abrir o guia.",
+      "Toque no play para ouvir. Dá para pausar, avançar e mudar a velocidade.",
+      "Use Anterior e Próximo para passar de um guia para outro.",
+      "O guia também aparece na Rota do dia e na ficha do ponto, no Mapa.",
+      "Por enquanto o guia precisa de internet. Baixar para ouvir sem sinal vem a seguir."
+    ],
+    "go": "roteiro"
+  },
+  {
     "id": "2026-11-29-atualizar-ia",
     "d": "29/11/2026",
     "t": "Atualizar o roteiro com a conversa da IA",

@@ -1,8 +1,8 @@
 {
   "fila": [
     {
-      "x": "Guia dos lugares: história e curiosidades em texto e áudio",
-      "d": "Cada ponto turístico do roteiro ganha um botão que abre a história do lugar, com curiosidades e áudio em português, como um guia turístico. Só para quem entrou no site. Dá para baixar e ouvir sem internet durante a viagem."
+      "x": "Guia dos lugares, parte 2: ouvir sem internet e guias para os outros pontos",
+      "d": "Baixar os guias de um dia ou da viagem toda para ouvir sem sinal durante a viagem, e preparar os guias dos demais pontos turísticos do roteiro."
     },
     {
       "x": "Gestão da viagem para o dono",
@@ -38,6 +38,10 @@
     }
   ],
   "feito": [
+    {
+      "x": "Guia dos lugares: história, curiosidades e áudio nos pontos turísticos, começando por Bangkok",
+      "q": "01/12/2026"
+    },
     {
       "x": "Editar datas, cidades, dias e atividades do roteiro",
       "q": "29/11/2026"
