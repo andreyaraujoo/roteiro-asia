@@ -65,7 +65,7 @@ body[data-view=mapa] .card+.card{border-top:1px solid var(--line);padding-top:16
 a.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-decoration:none;border-radius:var(--r);padding:0 16px;font-weight:600;border:1px solid var(--action);color:var(--action);font-size:15px}
 a.btn.fill{background:var(--action);color:#fff}
 a.btn.big{display:flex;min-height:48px}
-textarea,input[type=text],input[type=number],select{width:100%;min-height:44px;padding:9px 12px;border-radius:var(--r);border:1px solid var(--line);background:var(--surface)}
+textarea,input[type=text],input[type=number],input[type=time],select{width:100%;min-height:44px;padding:9px 12px;border-radius:var(--r);border:1px solid var(--line);background:var(--surface)}
 input[type=number]{width:90px}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--action);flex:0 0 auto}
 label.row{flex-wrap:nowrap;align-items:flex-start;min-height:44px;padding:4px 0}
@@ -120,6 +120,14 @@ ol.legs li{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:
 .day{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}
 .act{display:grid;grid-template-columns:50px 1fr;gap:8px;font-size:15px}
 .act b{font-weight:600;font-variant-numeric:tabular-nums}
+.vbox{display:flex;flex-direction:column;gap:2px;min-width:0}
+.vt{display:flex;gap:6px;align-items:center;font-weight:600}
+.vt svg.i{width:18px;height:18px;color:var(--action)}
+.vh{font-size:14px;color:var(--ink-2)}
+.vform{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--paper)}
+.vgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.vgrid>*{min-width:0}
+input[type=time]{display:block;-webkit-appearance:none;appearance:none;font-variant-numeric:tabular-nums}
 details{border-top:1px solid var(--line)}
 .trow+details{border-top:0}
 summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer}
@@ -178,6 +186,7 @@ ul.gfacts{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px}
   <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.3c-.5-.9-1.5-1.4-2.8-1.4-1.700 0-2.900.8-2.900 2 0 2.900 5.900 1.300 5.900 4.200 0 1.200-1.300 2-3 2-1.400 0-2.500-.6-3-1.600M12 6.200v1.700M12 16.100v1.700"/></symbol>
   <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l.8-3.800L16.200 4.800a1.800 1.800 0 012.600 0l.4.4a1.800 1.800 0 010 2.600L7.800 19.200 4 20zM14.500 6.500l3 3"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-plane" viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></symbol>
 </svg>
 <header id="head">
   <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h1 id="ttl" class="grow">Roteiro de viagem</h1><button type="button" id="lapis" class="ib" style="flex:0 0 auto;display:none" aria-label="Gerenciar viagem: renomear, sair ou excluir"><svg class="i" aria-hidden="true"><use href="#i-pen"/></svg></button><button type="button" id="conta" class="small primary" style="flex:0 0 auto;display:none">Entrar</button></div>
@@ -331,7 +340,7 @@ function cleanTrip(text) {
   if (!T.places.length) throw new Error(cut ? CUT : 'O roteiro não tem pontos com posição válida.');
   T.stops = stops.map(function (s, i) {
     return { id: 'b' + (i + 1), name: str(s.name, 60) || 'Base ' + (i + 1), dates: str(s.dates, 40), nights: str(s.nights, 40), note: str(s.note),
-      days: arr(s.days).slice(0, 20).map(function (d) { d = d || {}; return { title: str(d.title, 90) || 'Dia', items: arr(d.items).slice(0, 15).map(function (it) { it = it || {}; return { t: str(it.t, 8), x: str(it.x) }; }).filter(function (it) { return it.x; }), route: arr(d.route).map(function (r) { return pid[str(r, 60)]; }).filter(function (r, k, all) { var pl = r && T.places.filter(function (p) { return p.id === r; })[0]; return pl && pl.area === 'b' + (i + 1) && all.indexOf(r) === k; }) }; }) };
+      days: arr(s.days).slice(0, 20).map(function (d) { d = d || {}; return { title: str(d.title, 90) || 'Dia', items: arr(d.items).slice(0, 15).map(function (it) { it = it || {}; var o = { t: str(it.t, 8), x: str(it.x) }, v = cleanVoo(it.v); if (v) { o.v = v; if (v.s) o.t = v.s; if (!o.x) o.x = vooTitle(v); } return o; }).filter(function (it) { return it.x; }), route: arr(d.route).map(function (r) { return pid[str(r, 60)]; }).filter(function (r, k, all) { var pl = r && T.places.filter(function (p) { return p.id === r; })[0]; return pl && pl.area === 'b' + (i + 1) && all.indexOf(r) === k; }) }; }) };
   });
   var miss = []; if (cut) { T.stops.forEach(function (s) { if (!T.places.some(function (p) { return p.area === s.id; })) miss.push('pontos de ' + s.name); }); if (o.flights === undefined && !miss.length) miss.push('parte dos pontos, talvez'); [['flights', 'voos'], ['docs', 'documentos'], ['checklist', 'checklist']].forEach(function (k) { if (o[k[0]] === undefined) miss.push(k[1]); }); }
   if (okDate(o.inicio) && okDate(o.fim) && o.fim >= o.inicio) { T.inicio = o.inicio; T.fim = o.fim; } else { var gd = tripDates(T); if (gd.ini) { T.inicio = gd.ini; T.fim = gd.fim; } }
@@ -1151,18 +1160,49 @@ function stopForm(s, si) {
   f.appendChild(btn('Cancelar', 'small', function () { redit = null; render(false); }));
   return f;
 }
+/* Voo no roteiro: um item do dia pode ter v = { de, para, s, c, dc, n }. s e c são a hora local de cada aeroporto (HH:MM), como na passagem;
+   dc são os dias a mais na chegada (0, 1 ou 2); n é o número do voo e a companhia. O item guarda a saída em t e, em x, a observação ou o título do voo. */
+var DC = ['no mesmo dia', 'no dia seguinte', '2 dias depois'];
+function hhmm(v) { var m = /^(\d{1,2})[:h.]?(\d{2})$/.exec(String(v || '').trim()); if (!m || +m[1] > 23 || +m[2] > 59) return ''; return ('0' + Number(m[1])).slice(-2) + ':' + m[2]; }
+function cleanVoo(v) { if (!v || typeof v !== 'object') return null; var o = { de: String(v.de || '').trim().slice(0, 60), para: String(v.para || '').trim().slice(0, 60), s: hhmm(v.s), c: hhmm(v.c), dc: Math.max(0, Math.min(2, Math.round(Number(v.dc) || 0))), n: String(v.n || '').trim().slice(0, 40) }; return o.de || o.para ? o : null; }
+function vooTitle(v) { return 'Voo ' + (v.de || '?') + ' → ' + (v.para || '?') + (v.n ? ' · ' + v.n : ''); }
+function vooLines(v) { var a = []; if (v.s) a.push('Sai às ' + v.s + ', hora local de ' + (v.de || 'origem')); if (v.c) a.push('Chega às ' + v.c + (v.dc ? ' ' + (v.dc === 1 ? 'do dia seguinte' : '2 dias depois') : '') + ', hora local de ' + (v.para || 'destino')); return a; }
+function vooView(it) { var w = el('div', 'vbox'), h = el('span', 'vt'); h.appendChild(icon('i-plane')); h.appendChild(document.createTextNode(vooTitle(it.v))); w.appendChild(h); vooLines(it.v).forEach(function (l) { w.appendChild(el('span', 'vh', l)); }); if (it.x && it.x !== vooTitle(it.v)) w.appendChild(el('span', 'vh', it.x)); return w; }
+function tin(obj, key, fn) { var n = el('input'); n.type = 'time'; n.value = obj[key] || ''; var up = function () { obj[key] = n.value; if (fn) fn(); }; n.addEventListener('input', up); n.addEventListener('change', up); return n; }
+function vooForm(it, i) {
+  var v = it.v, w = el('div', 'vform'), hd = el('p', 'vt'), two = function (a, b) { var r = el('div', 'vgrid'); r.appendChild(a); r.appendChild(b); return r; };
+  hd.appendChild(icon('i-plane')); hd.appendChild(document.createTextNode('Voo')); w.appendChild(hd);
+  var de = rin(v, 'de', 'Ex.: Bangkok', 60), pa = rin(v, 'para', 'Ex.: Hanói', 60); de.id = 'vde' + i; pa.id = 'vpara' + i;
+  w.appendChild(two(fld('Sai de', de), fld('Chega em', pa)));
+  var dc = el('select'); dc.id = 'vdc' + i;
+  var auto = function () { if (v.dcm) return; if (v.s && v.c && v.c < v.s && v.dc === 0) { v.dc = 1; v.dca = 1; } else if (v.dca && v.dc === 1 && !(v.s && v.c && v.c < v.s)) { v.dc = 0; v.dca = 0; } dc.value = String(v.dc); };
+  var sa = tin(v, 's', auto), ch = tin(v, 'c', auto); sa.id = 'vs' + i; ch.id = 'vc' + i;
+  w.appendChild(two(fld('Saída (hora local)', sa), fld('Chegada (hora local)', ch)));
+  DC.forEach(function (x, k) { var o = el('option', '', 'Chega ' + x); o.value = String(k); if (k === v.dc) o.selected = true; dc.appendChild(o); });
+  dc.addEventListener('change', function () { v.dc = Number(dc.value); v.dcm = 1; });
+  w.appendChild(fld('Dia da chegada', dc));
+  w.appendChild(el('p', 'muted', 'Use a hora de cada aeroporto, como está na passagem. Na Ásia o fuso muda entre países.'));
+  var nu = rin(v, 'n', 'Ex.: VN 610, Vietnam Airlines', 40); nu.id = 'vn' + i; w.appendChild(fld('Número do voo e companhia (opcional)', nu));
+  var ob = rin(it, 'x', 'Ex.: chegar 2 h antes', 240); ob.id = 'vx' + i; w.appendChild(fld('Observação (opcional)', ob));
+  return w;
+}
 function dayForm(s, si, di) {
   var f = el('div', 'card'), d = redit.data; f.appendChild(el('h3', '', 'Editar dia'));
   var tt = rin(d, 'title', 'Ex.: Dom 14/02 · Chegada em Hanói', 90); tt.id = 'rtitle'; f.appendChild(fld('Título do dia, com a data', tt));
   f.appendChild(el('p', 'label', 'Atividades (horário e o que fazer)'));
   d.items.forEach(function (it, i) {
+    if (it.v) { f.appendChild(vooForm(it, i)); var rv = el('div', 'row'); if (i > 0) rv.appendChild(btn('Subir', 'small', function () { d.items.splice(i - 1, 0, d.items.splice(i, 1)[0]); render(false); })); rv.appendChild(btn('Tirar voo', 'small danger', function () { d.items.splice(i, 1); render(false); })); f.appendChild(rv); return; }
     var w = el('div', 'row'), t = rin(it, 't', 'Hora', 20), x = rin(it, 'x', 'O que fazer', 240); w.style.flexWrap = 'nowrap'; t.style.flex = '0 0 78px'; t.style.width = '78px'; t.setAttribute('aria-label', 'Horário da atividade ' + (i + 1)); x.style.flex = '1'; x.style.width = 'auto'; x.style.minWidth = '0'; x.setAttribute('aria-label', 'Atividade ' + (i + 1)); w.appendChild(t); w.appendChild(x); f.appendChild(w);
     var r = el('div', 'row'); if (i > 0) r.appendChild(btn('Subir', 'small', function () { d.items.splice(i - 1, 0, d.items.splice(i, 1)[0]); render(false); })); r.appendChild(btn('Tirar atividade', 'small danger', function () { d.items.splice(i, 1); render(false); })); f.appendChild(r);
   });
-  f.appendChild(btn('Adicionar atividade', 'small', function () { d.items.push({ t: '', x: '' }); render(false); }));
+  var ad = el('div', 'row'); ad.appendChild(btn('Adicionar atividade', 'small', function () { d.items.push({ t: '', x: '' }); render(false); }));
+  ad.appendChild(btn('Adicionar voo', 'small', function () { d.items.push({ t: '', x: '', v: { de: '', para: '', s: '', c: '', dc: 0, n: '' } }); var k = d.items.length - 1; render(false); setTimeout(function () { var n = document.getElementById('vde' + k); if (n) n.focus(); }, 0); }));
+  f.appendChild(ad);
   f.appendChild(btn('Salvar dia', 'primary big', function () {
     if (d.title.trim().length < 2) { toast('Escreva o título do dia.'); return; }
-    var day = s.days[di]; day.title = d.title.trim(); day.items = d.items.map(function (it) { return { t: String(it.t || '').trim().slice(0, 20), x: String(it.x || '').trim().slice(0, 240) }; }).filter(function (it) { return it.x; });
+    var half = d.items.filter(function (it) { var v = it.v; return v && !(String(v.de || '').trim() && String(v.para || '').trim()) && (String(v.de || '').trim() || String(v.para || '').trim() || v.s || v.c || String(v.n || '').trim() || String(it.x || '').trim()); })[0];
+    if (half) { toast('Escreva de onde o voo sai e onde chega.'); var hn = document.getElementById(String(half.v.de || '').trim() ? 'vpara' + d.items.indexOf(half) : 'vde' + d.items.indexOf(half)); if (hn) hn.focus(); return; }
+    var day = s.days[di]; day.title = d.title.trim(); day.items = d.items.map(function (it) { var x = String(it.x || '').trim().slice(0, 240); if (it.v) { var v = cleanVoo(it.v); return v ? { t: v.s, x: x || vooTitle(v), v: v } : { t: '', x: '' }; } return { t: String(it.t || '').trim().slice(0, 20), x: x }; }).filter(function (it) { return it.x; });
     redit = null; save(); render(false); toast('Dia atualizado.');
   }));
   var r2 = el('div', 'row'); r2.appendChild(btn('Cancelar', 'small', function () { if (redit.novo) s.days.splice(di, 1); redit = null; render(false); }));
@@ -1272,8 +1312,8 @@ function panelRoteiro(root) {
     s.days.forEach(function (d, di) {
       if (redit && redit.type === 'day' && redit.si === si && redit.di === di) { c.appendChild(dayForm(s, si, di)); return; }
       var dv = el('div', 'day'), dh = el('div', 'row between'); dh.style.alignItems = 'center'; dh.appendChild(el('h3', '', d.title));
-      var db = btn('', 'ib', function () { redit = { type: 'day', si: si, di: di, data: { title: d.title || '', items: d.items.map(function (it) { return { t: it.t || '', x: it.x || '' }; }) } }; render(false); }); db.appendChild(icon('i-pen')); db.setAttribute('aria-label', 'Editar o dia ' + d.title); dh.appendChild(db); dv.appendChild(dh);
-      d.items.forEach(function (it) { var a = el('div', 'act'); a.appendChild(el('b', '', it.t)); a.appendChild(el('span', '', it.x)); dv.appendChild(a); });
+      var db = btn('', 'ib', function () { redit = { type: 'day', si: si, di: di, data: { title: d.title || '', items: d.items.map(function (it) { var o = { t: it.t || '', x: it.x || '' }, v = it.v && cleanVoo(it.v); if (v) { o.v = v; if (o.x === vooTitle(v)) o.x = ''; } return o; }) } }; render(false); }); db.appendChild(icon('i-pen')); db.setAttribute('aria-label', 'Editar o dia ' + d.title); dh.appendChild(db); dv.appendChild(dh);
+      d.items.forEach(function (it) { var a = el('div', 'act'); a.appendChild(el('b', '', it.t)); a.appendChild(it.v ? vooView(it) : el('span', '', it.x)); dv.appendChild(a); });
       if (!d.items.length) dv.appendChild(el('p', 'muted', 'Sem atividades neste dia.'));
       var gd = el('div', 'gdia'); (d.route || []).forEach(function (pid) { var p = byId(pid), gb = p && guiaBtn(p, true); if (gb) gd.appendChild(gb); }); if (gd.children.length) { gd.insertBefore(el('p', 'label', 'Guias do dia'), gd.firstChild); dv.appendChild(gd); }
       c.appendChild(dv);
@@ -1290,7 +1330,7 @@ function upHash(T) { var s = JSON.stringify({ s: T.stops, p: T.places }), h = 0,
 function nrm(s) { s = String(s || '').toLowerCase(); try { s = s.normalize('NFD').replace(/[̀-ͯ]/g, ''); } catch (e) {} return s.replace(/[^a-z0-9]+/g, ' ').trim(); }
 function upPrompt() {
   var dd = tripDates(S), cur = { title: S.title || '', inicio: dd.ini || '', fim: dd.fim || '',
-    stops: S.stops.map(function (s) { return { id: s.id, name: s.name, dates: s.dates || '', nights: s.nights || '', note: s.note || '', days: (s.days || []).map(function (d) { return { title: d.title || '', items: (d.items || []).map(function (it) { return { t: it.t || '', x: it.x || '' }; }), route: (d.route || []).slice() }; }) }; }),
+    stops: S.stops.map(function (s) { return { id: s.id, name: s.name, dates: s.dates || '', nights: s.nights || '', note: s.note || '', days: (s.days || []).map(function (d) { return { title: d.title || '', items: (d.items || []).map(function (it) { var o = { t: it.t || '', x: it.x || '' }; if (it.v) o.v = it.v; return o; }), route: (d.route || []).slice() }; }) }; }),
     places: S.places.map(function (p) { return { id: p.id, area: p.area, name: p.name, lat: Math.round(p.lat * 1e5) / 1e5, lon: Math.round(p.lon * 1e5) / 1e5, q: p.q || '', price: p.price || '', tours: p.tours || '', tips: p.tips || '', care: p.care || '', visit: p.visit || 60 }; }) };
   return 'Com base em tudo o que decidimos nesta conversa, atualize o roteiro abaixo e responda SOMENTE com um JSON válido, dentro de um único bloco de código, sem texto antes ou depois.\n\n' +
     'Regras:\n' +
@@ -1298,6 +1338,7 @@ function upPrompt() {
     '- Aplique apenas o que combinamos nesta conversa. Tudo o que não discutimos volta exatamente igual, com o mesmo texto.\n' +
     '- Mantenha o mesmo "id" das bases e dos pontos que continuam. Para base ou ponto novo, crie um "id" novo.\n' +
     '- Para tirar uma base, um dia ou um ponto, deixe de fora.\n' +
+    '- Itens com "v" são voos (de, para, s = saída na hora local da origem, c = chegada na hora local do destino, dc = dias a mais na chegada, n = número do voo). Devolva-os iguais, a não ser que tenhamos combinado mudar o voo.\n' +
     '- Ponto novo precisa de "lat" e "lon" em graus decimais, o mais exatas que souber, e de "q": o nome do lugar como buscar no Google Maps, em inglês, com a cidade.\n' +
     '- Cada "area" de um ponto deve ser o "id" de uma base. Cada item de "route" deve ser o "id" de um ponto da mesma base, na ordem de visita do dia.\n' +
     '- Texto em português do Brasil, frases curtas. Não invente reservas nem números de voo.\n' +
@@ -1310,7 +1351,7 @@ function upPrompt() {
 function upPlan(T, map, extra) {
   var usedS = {}, usedP = {}, fresh = 0, nid = function (pre) { fresh++; return pre + Date.now().toString(36) + fresh; }, list = [], near = function (a, b) { return km(a, b) < 0.15; };
   var hand = function (p) { return !!p.por || !!p.ref || /^n\d/.test(p.id); };
-  var sig = function (d, nameOf) { return nrm(d.title) + '|' + (d.items || []).map(function (it) { return (it.t || '') + ' ' + nrm(it.x); }).join(';') + '|' + (d.route || []).map(nameOf).join(','); };
+  var sig = function (d, nameOf) { return nrm(d.title) + '|' + (d.items || []).map(function (it) { var v = it.v && cleanVoo(it.v); return (it.t || '') + ' ' + nrm(it.x) + (v ? ' ' + JSON.stringify(v) : ''); }).join(';') + '|' + (d.route || []).map(nameOf).join(','); };
   T.stops.forEach(function (n) {
     var oid = map.s[n.id], o = S.stops.filter(function (x) { return x.id === oid && !usedS[x.id]; })[0] || S.stops.filter(function (x) { return !usedS[x.id] && nrm(x.name) === nrm(n.name); })[0] || null;
     if (o) usedS[o.id] = true;

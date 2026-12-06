@@ -1,5 +1,20 @@
 [
   {
+    "id": "2026-12-05-voo-no-roteiro",
+    "d": "05/12/2026",
+    "t": "Voo no roteiro, com horário de saída e de chegada",
+    "o": "Agora dá para colocar um voo dentro de um dia do roteiro, com de onde sai, onde chega, o horário de saída e o de chegada. Cada horário é a hora local do seu aeroporto, como vem na passagem, e o roteiro avisa quando o voo chega no dia seguinte.",
+    "c": [
+      "Abra Roteiro e toque no lápis do dia do voo.",
+      "Toque em Adicionar voo.",
+      "Preencha Sai de e Chega em, e os horários de saída e de chegada na hora local de cada aeroporto.",
+      "Se a chegada for depois da meia-noite, escolha Chega no dia seguinte. O site já sugere quando a chegada fica mais cedo que a saída.",
+      "Se quiser, coloque o número do voo, a companhia e uma observação, e toque em Salvar dia.",
+      "Use Subir para pôr o voo na ordem certa entre as atividades do dia."
+    ],
+    "go": "roteiro"
+  },
+  {
     "id": "2026-12-01-guia-dos-lugares",
     "d": "01/12/2026",
     "t": "Guia dos lugares: história e áudio dos pontos turísticos",
