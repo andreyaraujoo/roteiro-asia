@@ -1147,6 +1147,52 @@ function stayBox(s) {
   if (x.v > 0 && x.m !== 'BRL' && !rateOf(x.m)) loadRates(false);
   return w;
 }
+/* Voo até cada base: de onde sai, para onde vai, data, saída e chegada na hora local de cada aeroporto, como na passagem. Fica em S.voos[<id da base>],
+   como a hospedagem fica em S.stays. dc são os dias a mais na chegada (0, 1 ou 2). */
+var fedit = '', ff = null, DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+function vooInfo(id) { var v = S.voos && S.voos[id]; return v && (v.de || v.para) ? v : null; }
+function addDays(d, n) { var a = d.split('-'), x = new Date(Date.UTC(+a[0], +a[1] - 1, +a[2] + n)); return x.toISOString().slice(0, 10); }
+function dsem(d) { return okDate(d) ? DSEM[wday(d)] + ' ' + fday(d) : ''; }
+function vooFormCity(s, si) {
+  var f = el('div', 'card'), v = ff, two = function (a, b) { var r = el('div', 'vgrid'); r.appendChild(a); r.appendChild(b); return r; };
+  f.appendChild(el('h3', '', 'Voo até ' + s.name));
+  var sg = el('div', 'seg wide'); [['ideia', 'Só uma ideia'], ['ok', 'Já comprado']].forEach(function (k) { var b = btn(k[1], v.st === k[0] ? 'on' : '', function () { v.st = k[0]; render(false); }); b.setAttribute('aria-pressed', v.st === k[0] ? 'true' : 'false'); sg.appendChild(b); }); f.appendChild(sg);
+  var de = rin(v, 'de', 'Ex.: São Paulo (GRU)', 60), pa = rin(v, 'para', 'Ex.: Bangkok (BKK)', 60); de.id = 'fde'; pa.id = 'fpara';
+  f.appendChild(two(fld('Sai de', de), fld('Chega em', pa)));
+  var dt = el('input'); dt.type = 'date'; dt.id = 'fdt'; dt.value = v.dt || ''; dt.addEventListener('change', function () { v.dt = dt.value; }); f.appendChild(fld('Data da saída', dt));
+  var dc = el('select'); dc.id = 'fdc';
+  var auto = function () { if (v.dcm) return; if (v.s && v.c && v.c < v.s && v.dc === 0) { v.dc = 1; v.dca = 1; } else if (v.dca && v.dc === 1 && !(v.s && v.c && v.c < v.s)) { v.dc = 0; v.dca = 0; } dc.value = String(v.dc); };
+  var sa = tin(v, 's', auto), ch = tin(v, 'c', auto); sa.id = 'fs'; ch.id = 'fc';
+  f.appendChild(two(fld('Saída (hora local)', sa), fld('Chegada (hora local)', ch)));
+  DC.forEach(function (x, k) { var o = el('option', '', 'Chega ' + x); o.value = String(k); if (k === v.dc) o.selected = true; dc.appendChild(o); });
+  dc.addEventListener('change', function () { v.dc = Number(dc.value); v.dcm = 1; });
+  f.appendChild(fld('Dia da chegada', dc));
+  f.appendChild(el('p', 'muted', 'Use a hora de cada aeroporto, como está na passagem. Na Ásia o fuso muda entre países.'));
+  var nu = rin(v, 'n', 'Ex.: TG 910, Thai Airways', 40); nu.id = 'fn'; f.appendChild(fld('Número do voo e companhia (opcional)', nu));
+  var ob = rin(v, 'x', 'Ex.: conexão em Doha, 2 h', 200); ob.id = 'fx'; f.appendChild(fld('Observação (opcional)', ob));
+  f.appendChild(btn('Salvar voo', 'primary big', function () {
+    var o = cleanVoo(v); if (!o || !o.de || !o.para) { toast('Escreva de onde o voo sai e onde chega.'); var hn = document.getElementById(String(v.de || '').trim() ? 'fpara' : 'fde'); if (hn) hn.focus(); return; }
+    if (okDate(v.dt)) o.dt = v.dt; o.st = v.st === 'ok' ? 'ok' : 'ideia'; var x = String(v.x || '').trim().slice(0, 200); if (x) o.x = x; o.quem = askName();
+    if (!S.voos) S.voos = {}; S.voos[s.id] = o; fedit = ''; ff = null; save(); render(false); toast('Voo salvo.');
+  }));
+  var r = el('div', 'row'); r.appendChild(btn('Cancelar', 'small', function () { fedit = ''; ff = null; render(false); }));
+  if (vooInfo(s.id)) r.appendChild(btn('Remover voo', 'small danger', function () { if (!sure('Remover o voo até ' + s.name + (fbRef ? ', para todo o grupo?' : '?'))) return; delete S.voos[s.id]; fedit = ''; ff = null; save(); render(false); }));
+  f.appendChild(r); return f;
+}
+function vooBox(s, si) {
+  if (fedit === s.id && ff) return vooFormCity(s, si);
+  var x = vooInfo(s.id), w = el('div', 'staybox'), prev = si > 0 ? S.stops[si - 1] : null, open = function () { var o = x || {}; ff = { de: o.de || (prev ? prev.name : ''), para: o.para || s.name, dt: o.dt || '', s: o.s || '', c: o.c || '', dc: o.dc || 0, n: o.n || '', x: o.x || '', st: o.st === 'ok' ? 'ok' : 'ideia', dcm: x ? 1 : 0 }; fedit = s.id; render(false); setTimeout(function () { var n = document.getElementById('fde'); if (n) n.focus(); }, 0); };
+  w.appendChild(el('p', 'label', 'Voo até ' + s.name));
+  if (!x) { w.appendChild(el('p', 'muted', 'Ainda não definido.')); w.appendChild(btn('Definir voo', 'small primary', open)); return w; }
+  var t = el('div', 'row'), h = el('strong', 'grow vt'); h.appendChild(icon('i-plane')); h.appendChild(document.createTextNode(x.de + ' → ' + x.para)); t.appendChild(h); t.appendChild(el('span', x.st === 'ok' ? 'tag stamp' : 'tag est', x.st === 'ok' ? 'Comprado' : 'Ideia')); w.appendChild(t);
+  var dc = x.dt ? addDays(x.dt, x.dc || 0) : '';
+  if (x.s || x.dt) w.appendChild(el('p', 'vh', 'Sai ' + (x.dt ? dsem(x.dt) + ' ' : '') + (x.s ? 'às ' + x.s + ', ' : '') + 'hora local de ' + x.de));
+  if (x.c || x.dt) w.appendChild(el('p', 'vh', 'Chega ' + (dc ? dsem(dc) + ' ' : '') + (x.c ? 'às ' + x.c : '') + (!dc && x.dc ? (x.dc === 1 ? ' do dia seguinte' : ', 2 dias depois') : '') + ', hora local de ' + x.para));
+  if (x.n) w.appendChild(el('p', 'vh', x.n));
+  if (x.x) w.appendChild(el('p', 'vh', x.x));
+  var r = el('div', 'row'); r.appendChild(btn('Alterar', 'small', open)); w.appendChild(r);
+  return w;
+}
 /* Edição do roteiro: dados da cidade (nome, datas, observação) e de cada dia (título e atividades). redit guarda uma cópia de trabalho. */
 var redit = null;
 function rin(obj, key, ph, max, multi) { var n = el(multi ? 'textarea' : 'input'); if (multi) n.rows = 3; else n.type = 'text'; n.value = obj[key] || ''; if (ph) n.placeholder = ph; n.maxLength = max; n.addEventListener('input', function () { obj[key] = n.value; }); return n; }
@@ -1196,7 +1242,6 @@ function dayForm(s, si, di) {
     var r = el('div', 'row'); if (i > 0) r.appendChild(btn('Subir', 'small', function () { d.items.splice(i - 1, 0, d.items.splice(i, 1)[0]); render(false); })); r.appendChild(btn('Tirar atividade', 'small danger', function () { d.items.splice(i, 1); render(false); })); f.appendChild(r);
   });
   var ad = el('div', 'row'); ad.appendChild(btn('Adicionar atividade', 'small', function () { d.items.push({ t: '', x: '' }); render(false); }));
-  ad.appendChild(btn('Adicionar voo', 'small', function () { d.items.push({ t: '', x: '', v: { de: '', para: '', s: '', c: '', dc: 0, n: '' } }); var k = d.items.length - 1; render(false); setTimeout(function () { var n = document.getElementById('vde' + k); if (n) n.focus(); }, 0); }));
   f.appendChild(ad);
   f.appendChild(btn('Salvar dia', 'primary big', function () {
     if (d.title.trim().length < 2) { toast('Escreva o título do dia.'); return; }
@@ -1308,7 +1353,7 @@ function panelRoteiro(root) {
     var c = el('div', 'card');
     if (redit && redit.type === 'stop' && redit.si === si) c.appendChild(stopForm(s, si));
     else { c.appendChild(el('p', 'eyebrow', [s.dates, s.nights].filter(Boolean).join(' · '))); var hd = el('div', 'row between'); hd.style.alignItems = 'center'; hd.appendChild(el('h2', '', s.name)); var eb = btn('', 'ib', function () { redit = { type: 'stop', si: si, data: { name: s.name || '', dates: s.dates || '', nights: s.nights || '', note: s.note || '' } }; render(false); }); eb.appendChild(icon('i-pen')); eb.setAttribute('aria-label', 'Editar ' + s.name + ': nome, datas e observação'); hd.appendChild(eb); c.appendChild(hd); if (s.note) c.appendChild(el('p', 'muted', s.note)); }
-    c.appendChild(stayBox(s));
+    c.appendChild(vooBox(s, si)); c.appendChild(stayBox(s));
     s.days.forEach(function (d, di) {
       if (redit && redit.type === 'day' && redit.si === si && redit.di === di) { c.appendChild(dayForm(s, si, di)); return; }
       var dv = el('div', 'day'), dh = el('div', 'row between'); dh.style.alignItems = 'center'; dh.appendChild(el('h3', '', d.title));
@@ -1404,10 +1449,10 @@ function upApply() {
   });
   P.list.forEach(function (e) { if (e.kind !== 'sai') return; if (P.pick[e.key]) { n++; return; } stops.splice(Math.min(e.at, stops.length), 0, e.o); places = places.concat(oldPlaces(e.o)); });
   if (!stops.length) { toast('O roteiro ficaria sem nenhuma cidade. Marque ao menos uma.'); return; }
-  var who = askName(), now = Date.now(), stays = {}; stops.forEach(function (s) { if (S.stays && S.stays[s.id]) stays[s.id] = S.stays[s.id]; });
+  var who = askName(), now = Date.now(), stays = {}, voos = {}; stops.forEach(function (s) { if (S.stays && S.stays[s.id]) stays[s.id] = S.stays[s.id]; if (S.voos && S.voos[s.id]) voos[s.id] = S.voos[s.id]; });
   try { localStorage.setItem(KEY + '-antes', JSON.stringify({ k: upKey(), t: now, js: before })); } catch (e) {}
   if (fbRef) { try { snapshot(before, now - 1, who + ' · antes de atualizar pela IA'); lastSnap = now; logRows = null; } catch (e) {} }
-  S.stops = stops; S.places = places; S.stays = stays;
+  S.stops = stops; S.places = places; S.stays = stays; S.voos = voos;
   if (P.dates && P.pick._datas) { S.inicio = P.dates.ini; S.fim = P.dates.fim; n++; }
   S.atual = { t: now, por: who, mud: (P.mud || []).slice(0, 12) };
   try { localStorage.removeItem(KEY + '-up'); } catch (e) {}
