@@ -1,5 +1,20 @@
 [
   {
+    "id": "2026-12-23-pagamento-parcial",
+    "d": "23/12/2026",
+    "t": "Pagar só uma parte do que deve a alguém da viagem",
+    "o": "Em Custos, quem deve a outra pessoa agora pode pagar aos poucos. Você registra quanto foi pago e o site mostra quanto ainda falta entre as duas pessoas. O site só anota o pagamento, não movimenta dinheiro.",
+    "c": [
+      "Abra Custos e toque em Despesas.",
+      "Em Quem deve a quem, toque em Pagou uma parte.",
+      "Digite o valor. Se foi pago em outra moeda, troque o BRL pelo código dela, e o site converte para reais.",
+      "Confira quanto ainda falta e toque em Registrar pagamento. Repita a cada pagamento, até quitar.",
+      "Quando pagar o que falta de uma vez, toque em Pagou tudo ou Pagou o resto.",
+      "Lançou errado? Em Pagamentos registrados, toque em Desfazer."
+    ],
+    "go": "prep"
+  },
+  {
     "id": "2026-12-05-voo-no-roteiro",
     "d": "05/12/2026",
     "t": "Voo até cada cidade, com horário de saída e de chegada",
@@ -119,7 +134,7 @@
       "Ligue os custos em Preparação e abra a aba Custos.",
       "Toque em Despesas e depois em Lançar despesa.",
       "Diga o que foi, o valor, quem pagou e como dividir: igual entre todos, só entre alguns ou por partes.",
-      "Em Quem deve a quem, veja os saldos e toque em Registrar que foi pago quando alguém acertar."
+      "Em Quem deve a quem, veja os saldos e toque em Pagou tudo ou Pagou uma parte quando alguém acertar."
     ],
     "go": "prep"
   },

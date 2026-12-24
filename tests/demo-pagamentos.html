@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Demonstração: pagamentos</title></head>
+<body>
+<p>Carregando a viagem de exemplo…</p>
+<script>
+/* Abre o site com uma viagem inventada e um banco de mentira, em memória. Nada é salvo nem lido do banco de verdade. */
+fetch('../index.html', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (h) {
+  h = h.replace(/<script src="[^"]*firebase-(auth|database)-compat[^>]*><\/script>/g, '')
+       .replace(/<script src="[^"]*firebase-app-compat[^>]*><\/script>/, '<script src="tests/stubs/viagem-pagamentos.js"><\/script><script src="tests/stubs/firebase.js"><\/script>')
+       .replace('<head>', '<head><base href="../"><meta name="robots" content="noindex">');
+  if (h.indexOf('gstatic.com/firebasejs') >= 0 || h.indexOf('tests/stubs/firebase.js') < 0) throw 0;
+  document.open(); document.write(h); document.close();
+}).catch(function () { document.body.textContent = 'Não foi possível abrir a demonstração.'; });
+</script>
+</body>
+</html>

@@ -246,7 +246,7 @@ function joinGroup(code, seed) {
 }
 function openTrip(id) {
   if (!window.FB || !user || !id) return;
-  tripId = id; group = ''; invite = ''; members = null; exp = null; pays = null; tpeople = null; eedit = ''; ef = null; try { localStorage.setItem(KEY + '-trip', id); localStorage.removeItem(KEY + '-grupo'); } catch (e) {} if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  tripId = id; group = ''; invite = ''; members = null; exp = null; pays = null; tpeople = null; eedit = ''; ef = null; pf = null; try { localStorage.setItem(KEY + '-trip', id); localStorage.removeItem(KEY + '-grupo'); } catch (e) {} if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   connect('trips/' + id, false); loadGuias(id);
   myRole = ''; window.FB.ref('trips/' + id + '/members/' + user.uid + '/role').once('value').then(function (s) { if (tripId === id) { myRole = s.val() || ''; if (tab === 'viagens' || tab === 'gerenciar') render(false); } }).catch(function () {});
   window.FB.ref('trips/' + id + '/invite').once('value').then(function (s) { if (tripId === id) { invite = s.val() || ''; if (tab === 'viagens') render(false); } }).catch(function () {});
@@ -271,7 +271,7 @@ function connect(path, seed) {
   }, function () { groupState = 'erro'; if (fbRef === ref) { fbRef = null; if (tripId) { tripId = ''; try { localStorage.removeItem(KEY + '-trip'); } catch (e) {} } render(false); } toast('Sem acesso a este roteiro. Peça um novo convite.'); });
 }
 document.addEventListener('focusout', function () { setTimeout(function () { if (pendingRemote) { var ae = document.activeElement; if (!(ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT'))) { var v = pendingRemote; pendingRemote = null; if (v.t > lastT) applyRemote(v); } } }, 300); });
-function leaveGroup() { exp = null; pays = null; tpeople = null; eedit = ''; ef = null; if (fbRef) fbRef.child('t').off(); fbRef = null; group = ''; tripId = ''; invite = ''; members = null; groupState = 'off'; tguias = null; gClose(); try { localStorage.removeItem(KEY + '-grupo'); localStorage.removeItem(KEY + '-trip'); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
+function leaveGroup() { exp = null; pays = null; tpeople = null; eedit = ''; ef = null; pf = null; if (fbRef) fbRef.child('t').off(); fbRef = null; group = ''; tripId = ''; invite = ''; members = null; groupState = 'off'; tguias = null; gClose(); try { localStorage.removeItem(KEY + '-grupo'); localStorage.removeItem(KEY + '-trip'); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
 /* Roteiro criado por IA: o site gera o pedido, a pessoa cola a resposta e o site confere antes de usar. */
 var BUD = { eco: ['Econômica', 'Gastar o mínimo: hospedagem simples e bem localizada, transporte público, comida de rua e de mercado, passeios gratuitos ou baratos.'], med: ['Intermediária', 'Conforto sem exagero: hotéis de categoria média, bons restaurantes locais, alguns passeios pagos e transporte por aplicativo quando compensar.'], lux: ['Luxo', 'O melhor de cada lugar: hotéis de alto padrão, restaurantes renomados, passeios privativos e traslados com motorista.'] };
 function aiPrompt(dest, when, who, pace, flights, file, bud, n) {
@@ -1586,7 +1586,7 @@ function costForm(c, isNew) {
 }
 function panelCustos(root) {
   root.appendChild(el('h1', 'big', 'Custos')); root.appendChild(el('p', 'muted', S.title || 'Roteiro de viagem'));
-  var cs = el('div', 'seg'); [['previsto', 'Previsto'], ['despesas', 'Despesas']].forEach(function (x) { var b = btn(x[1], cview === x[0] ? 'on' : '', function () { cview = x[0]; cedit = ''; eedit = ''; ef = null; render(false); }); b.setAttribute('aria-pressed', cview === x[0] ? 'true' : 'false'); cs.appendChild(b); }); root.appendChild(cs);
+  var cs = el('div', 'seg'); [['previsto', 'Previsto'], ['despesas', 'Despesas']].forEach(function (x) { var b = btn(x[1], cview === x[0] ? 'on' : '', function () { cview = x[0]; cedit = ''; eedit = ''; ef = null; pf = null; render(false); }); b.setAttribute('aria-pressed', cview === x[0] ? 'true' : 'false'); cs.appendChild(b); }); root.appendChild(cs);
   if (cview === 'despesas') { panelDespesas(root); return; }
   var list = allCosts(), n = Math.max(1, S.viajantes || 1), total = 0, semCot = [];
   list.forEach(function (c) { if (c.rep) return; if (rateOf(c.m)) total += costBRL(c); else if (semCot.indexOf(c.m) < 0) semCot.push(c.m); });
@@ -1639,7 +1639,7 @@ function panelCustos(root) {
 }
 /* Despesas divididas (tipo Splitwise), só em viagens das contas. Ficam fora do roteiro, em /trips/<id>/despesas e /trips/<id>/acertos,
    para duas pessoas lançando ao mesmo tempo não se atropelarem. Quem divide são os participantes da viagem. */
-var cview = 'previsto', exp = null, pays = null, tpeople = null, expFor = '', expErr = '', eedit = '', ef = null;
+var cview = 'previsto', exp = null, pays = null, tpeople = null, expFor = '', expErr = '', eedit = '', ef = null, pf = null;
 function pname(uid) { var p = (tpeople || []).filter(function (x) { return x.uid === uid; })[0]; return p ? p.name : 'Quem saiu da viagem'; }
 function today() { var d = new Date(), p = function (x) { return String(x).padStart(2, '0'); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
 function fday(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? m[3] + '/' + m[2] : ''; }
@@ -1650,15 +1650,15 @@ function loadExp() {
     tpeople = Object.keys(m).map(function (k) { var n = String(m[k].name || m[k].email || 'Sem nome').split('@')[0].split(' ').slice(0, 2).join(' '); return { uid: k, name: n }; });
     tpeople.forEach(function (x) { seen[x.name] = (seen[x.name] || 0) + 1; }); tpeople.forEach(function (x, i) { if (seen[x.name] > 1) x.name += ' (' + (i + 1) + ')'; });
     exp = Object.keys(d).map(function (k) { var o = d[k] || {}, dv = {}; Object.keys(o.div || {}).forEach(function (u) { var n = Number(o.div[u]); if (n > 0) dv[u] = n; }); return { k: k, x: String(o.x || ''), v: Number(o.v) || 0, m: String(o.m || 'BRL'), r: Number(o.r) || 0, d: String(o.d || ''), pg: String(o.pg || ''), div: dv, por: String(o.por || ''), t: o.t || 0 }; }).filter(function (e) { return e.v > 0 && e.r > 0 && Object.keys(e.div).length; }).sort(function (a, b) { return (b.d + b.t).localeCompare(a.d + a.t); });
-    pays = Object.keys(p).map(function (k) { var o = p[k] || {}; return { k: k, de: String(o.de || ''), para: String(o.para || ''), v: Number(o.v) || 0, t: o.t || 0, por: String(o.por || '') }; }).filter(function (x) { return x.v > 0; }).sort(function (a, b) { return b.t - a.t; });
+    pays = Object.keys(p).map(function (k) { var o = p[k] || {}; return { k: k, de: String(o.de || ''), para: String(o.para || ''), v: Number(o.v) || 0, mo: String(o.mo || ''), vo: Number(o.vo) || 0, t: o.t || 0, por: String(o.por || '') }; }).filter(function (x) { return x.v > 0; }).sort(function (a, b) { return b.t - a.t; });
     expFor = id; expErr = ''; if (tab === 'custos') render(false);
   }).catch(function () { exp = []; pays = []; tpeople = tpeople || []; expFor = id; expErr = 'Não foi possível carregar as despesas. Se o erro continuar, falta publicar as regras novas no Firebase.'; if (tab === 'custos') render(false); });
 }
+/* Saldo de cada pessoa só pelas despesas; os pagamentos entram em debts(). */
 function balances() {
   var b = {}; (tpeople || []).forEach(function (p) { b[p.uid] = 0; });
   var add = function (u, x) { b[u] = (b[u] || 0) + x; };
   (exp || []).forEach(function (e) { var brl = e.v * e.r, sum = 0; Object.keys(e.div).forEach(function (u) { sum += e.div[u]; }); add(e.pg, brl); Object.keys(e.div).forEach(function (u) { add(u, -brl * e.div[u] / sum); }); });
-  (pays || []).forEach(function (p) { add(p.de, p.v); add(p.para, -p.v); });
   return b;
 }
 function settle(b) {
@@ -1666,6 +1666,59 @@ function settle(b) {
   cr.sort(function (a, c) { return c.x - a.x; }); db.sort(function (a, c) { return c.x - a.x; });
   var i = 0, j = 0; while (i < db.length && j < cr.length) { var v = Math.min(db[i].x, cr[j].x); if (v > 0.009) out.push({ de: db[i].u, para: cr[j].u, v: Math.round(v * 100) / 100 }); db[i].x -= v; cr[j].x -= v; if (db[i].x < 0.01) i++; if (cr[j].x < 0.01) j++; }
   return out;
+}
+/* Quem ainda deve a quem. Os pares saem das despesas e cada pagamento, na ordem em que foi feito, abate só do seu par, para um
+   pagamento parcial não trocar quem deve a quem. O que passar do devido é abatido do que a pessoa deve a outros ou vira valor
+   a receber. Contas em centavos; nenhum pagamento muda o total do grupo. */
+function debts() {
+  var f = {}, tot = {}, paid = {}, c = function (x) { return Math.round(x * 100); }, id = function (d, p) { return d + '|' + p; };
+  var add = function (d, p, v) { var k = id(d, p); if (!f[k]) f[k] = { de: d, para: p, c: 0 }; f[k].c += v; };
+  var live = function (side, u) { return Object.keys(f).map(function (k) { return f[k]; }).filter(function (o) { return o.c > 0 && o[side] === u; }); };
+  settle(balances()).forEach(function (p) { add(p.de, p.para, c(p.v)); tot[id(p.de, p.para)] = c(p.v); });
+  (pays || []).slice().sort(function (a, b) { return a.t - b.t; }).forEach(function (p) {
+    var v = c(p.v), k = id(p.de, p.para), m = Math.min(v, f[k] ? f[k].c : 0); paid[k] = (paid[k] || 0) + v; if (m) f[k].c -= m; v -= m; if (!v || p.de === p.para) return;
+    live('de', p.de).forEach(function (o) { var x = Math.min(v, o.c); o.c -= x; v -= x; if (x) add(p.para, o.para, x); });
+    if (v) add(p.para, p.de, v);
+    live('para', p.para).forEach(function (z) { live('de', p.para).forEach(function (o) { var x = Math.min(z.c, o.c); if (!x) return; z.c -= x; o.c -= x; add(z.de, o.para, x); }); });
+  });
+  return Object.keys(f).map(function (k) { var o = f[k], n = paid[k] || 0; return { de: o.de, para: o.para, v: o.c / 100, pago: n / 100, total: n && tot[k] === n + o.c ? (n + o.c) / 100 : 0 }; }).filter(function (o) { return o.v > 0; });
+}
+/* Grava um pagamento. Antes confere se alguém registrou ou desfez outro nesse meio tempo, para não lançar o mesmo duas vezes. */
+function regPay(o, msg) {
+  var id = tripId, ref = fbRef, ks = function (l) { return l.sort().join(); }, had = ks(pays.map(function (p) { return p.k; }));
+  return ref.child('acertos').once('value').then(function (s) {
+    var v = s.val() || {}; if (tripId !== id) return;
+    if (ks(Object.keys(v).filter(function (k) { return v[k] && Number(v[k].v) > 0; })) !== had) { toast('Outra pessoa mexeu nos pagamentos agora. Confira o saldo e registre de novo, se ainda faltar.'); loadExp(); return; }
+    o.t = Date.now(); o.por = who();
+    return ref.child('acertos').push().set(o).then(function () { pf = null; toast(msg); loadExp(); });
+  }).catch(function () { toast('Não foi possível registrar.'); if (tab === 'custos') render(false); });
+}
+function payForm(p) {
+  var f = el('div', 'vform'), num = function (x) { var v = Number(String(x || '').replace(/[^0-9.,-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return isFinite(v) ? v : 0; };
+  var mk = function (key, ph) { var n = el('input'); n.type = 'text'; n.value = pf[key]; n.placeholder = ph; n.style.minWidth = '0'; n.addEventListener('input', function () { pf[key] = n.value; upd(); }); return n; };
+  var cur = function () { return pf.m.toUpperCase().replace(/[^A-Z]/g, ''); };
+  f.appendChild(el('p', 'label', 'Quanto ' + pname(p.de) + ' pagou'));
+  var row = el('div', 'row'), v = mk('v', 'Valor'), m = mk('m', 'Moeda'); row.style.flexWrap = 'nowrap'; v.inputMode = 'decimal'; v.id = 'pv'; v.setAttribute('aria-label', 'Valor pago'); v.style.flex = '2'; v.style.width = 'auto'; m.maxLength = 3; m.id = 'pm'; m.setAttribute('aria-label', 'Moeda, código de 3 letras'); m.style.flex = '1'; m.style.width = 'auto'; m.style.textTransform = 'uppercase'; row.appendChild(v); row.appendChild(m); f.appendChild(row);
+  var cot = mk('cot', 'Em branco usa a cotação do dia'); cot.inputMode = 'decimal'; cot.id = 'pcot'; var cw = fld('Cotação em reais', cot); f.appendChild(cw);
+  var hint = el('p', 'muted'); hint.id = 'phint'; hint.setAttribute('aria-live', 'polite'); f.appendChild(hint);
+  function upd() {
+    var c = cur(), r = c === 'BRL' ? 1 : (num(pf.cot) || rateOf(c)), x = Math.round(num(pf.v) * r * 100) / 100, d = Math.round((p.v - x) * 100) / 100; cw.style.display = c === 'BRL' ? 'none' : '';
+    hint.textContent = !(num(pf.v) > 0) ? 'Falta pagar ' + money(p.v, 'BRL', true) + '.' : !(x > 0) ? 'A conta é feita em reais, pela cotação.' : (c === 'BRL' ? '' : 'São ' + money(x, 'BRL', true) + '. ') + (d > 0 ? 'Depois deste pagamento, ainda faltam ' + money(d, 'BRL', true) + '.' : d < 0 ? 'São ' + money(-d, 'BRL', true) + ' a mais do que falta.' : 'Com este pagamento, fica tudo pago.');
+  }
+  upd();
+  var ok = btn('Registrar pagamento', 'primary big', function () {
+    var c = cur(), val = num(pf.v); if (!(val > 0) || val > 1e12 || c.length !== 3) { toast('Confira o valor e a moeda com 3 letras.'); return; }
+    ok.disabled = true;
+    getRate(c, num(pf.cot)).then(function (r) {
+      var x = Math.round(val * r * 100) / 100, d = Math.round((p.v - x) * 100) / 100, o = { de: p.de, para: p.para, v: x };
+      if (!(x > 0)) { toast('Esse valor dá menos de um centavo em reais.'); ok.disabled = false; return; }
+      if (d < 0 && !sure('São ' + money(-d, 'BRL', true) + ' a mais do que ' + pname(p.de) + ' ainda deve a ' + pname(p.para) + '. Registrar mesmo assim? A diferença fica a favor de ' + pname(p.de) + ' nas contas.')) { ok.disabled = false; return; }
+      if (c !== 'BRL') { o.mo = c; o.vo = val; o.r = r; }
+      return regPay(o, d > 0 ? 'Pagamento registrado. Ainda faltam ' + money(d, 'BRL', true) + '.' : 'Pagamento registrado.').then(function () { ok.disabled = false; });
+    }, function () { ok.disabled = false; toast('Não achei a cotação de ' + c + '. Digite a cotação em reais e registre de novo.'); });
+  }); f.appendChild(ok);
+  f.appendChild(btn('Cancelar', 'small', function () { pf = null; render(false); }));
+  return f;
 }
 function getRate(m, typed) {
   if (m === 'BRL') return Promise.resolve(1); if (typed > 0) return Promise.resolve(typed); if (rateOf(m)) return Promise.resolve(rateOf(m));
@@ -1703,10 +1756,18 @@ function panelDespesas(root) {
   if (!tripId) { root.appendChild(el('p', 'care', 'A divisão de despesas funciona em viagens das contas, porque precisa saber quem participa. Este roteiro está só neste aparelho ou no link antigo do grupo.')); return; }
   if (exp === null || expFor !== tripId) { loadExp(); root.appendChild(el('p', 'muted', 'Carregando…')); return; }
   if (expErr) { root.appendChild(el('p', 'care', expErr)); return; }
-  var b = balances(), plan = settle(b), spent = 0; exp.forEach(function (e) { spent += e.v * e.r; });
+  var plan = debts(), spent = 0; exp.forEach(function (e) { spent += e.v * e.r; });
   var sc = el('div', 'card'); sc.appendChild(el('p', 'eyebrow', 'Quem deve a quem'));
-  var mine = Math.round((b[user.uid] || 0) * 100) / 100; sc.appendChild(el('h3', '', mine > 0.009 ? 'Você tem ' + money(mine, 'BRL', true) + ' a receber' : mine < -0.009 ? 'Você deve ' + money(-mine, 'BRL', true) : (exp.length ? 'Você está em dia' : 'Nenhuma despesa lançada')));
-  plan.forEach(function (p) { var w = el('div', 'day'); w.appendChild(el('p', '', pname(p.de) + ' deve ' + money(p.v, 'BRL', true) + ' a ' + pname(p.para))); w.appendChild(btn('Registrar que foi pago', 'small', function () { if (!sure('Registrar que ' + pname(p.de) + ' pagou ' + money(p.v, 'BRL', true) + ' a ' + pname(p.para) + '?')) return; var k = fbRef.child('acertos').push().key; fbRef.child('acertos/' + k).set({ de: p.de, para: p.para, v: p.v, t: Date.now(), por: who() }).then(function () { toast('Acerto registrado.'); loadExp(); }).catch(function () { toast('Não foi possível registrar.'); }); })); sc.appendChild(w); });
+  var mine = 0; plan.forEach(function (p) { if (p.para === user.uid) mine += p.v; if (p.de === user.uid) mine -= p.v; }); mine = Math.round(mine * 100) / 100; sc.appendChild(el('h3', '', mine > 0.009 ? 'Você tem ' + money(mine, 'BRL', true) + ' a receber' : mine < -0.009 ? 'Você deve ' + money(-mine, 'BRL', true) : (exp.length ? 'Você está em dia' : 'Nenhuma despesa lançada')));
+  plan.forEach(function (p) {
+    var w = el('div', 'day'), on = pf && pf.de === p.de && pf.para === p.para; w.appendChild(el('p', '', pname(p.de) + (p.pago ? ' ainda deve ' : ' deve ') + money(p.v, 'BRL', true) + ' a ' + pname(p.para)));
+    if (p.pago) w.appendChild(el('p', 'muted', 'Já pagou ' + money(p.pago, 'BRL', true) + (p.total ? ' de ' + money(p.total, 'BRL', true) : '') + '.'));
+    if (on) w.appendChild(payForm(p));
+    else { var r = el('div', 'row');
+      r.appendChild(btn(p.pago ? 'Pagou o resto' : 'Pagou tudo', 'small', function () { if (!sure('Registrar que ' + pname(p.de) + ' pagou ' + money(p.v, 'BRL', true) + ' a ' + pname(p.para) + '?')) return; regPay({ de: p.de, para: p.para, v: p.v }, 'Pagamento registrado.'); }));
+      r.appendChild(btn('Pagou uma parte', 'small', function () { pf = { de: p.de, para: p.para, v: '', m: 'BRL', cot: '' }; render(false); var i = document.getElementById('pv'); if (i) i.focus(); })); w.appendChild(r); }
+    sc.appendChild(w);
+  });
   if (!plan.length && exp.length) sc.appendChild(el('p', 'muted', 'Tudo acertado entre as pessoas da viagem.'));
   sc.appendChild(el('p', 'muted', 'Gasto até agora: ' + money(spent, 'BRL') + ', entre ' + pl(tpeople.length, 'pessoa', 'pessoas') + '. Os valores em outra moeda entram em reais pela cotação do dia do lançamento.'));
   root.appendChild(sc);
@@ -1720,7 +1781,7 @@ function panelDespesas(root) {
       w.appendChild(el('p', 'muted', [fday(e.d), e.por ? 'lançada por ' + e.por : ''].filter(Boolean).join(' · ')));
       var r = el('div', 'row'); r.appendChild(btn('Alterar', 'small', function () { open(e); })); r.appendChild(btn('Remover', 'small danger', function () { if (!sure('Remover a despesa "' + e.x + '"? Os saldos de todos mudam.')) return; fbRef.child('despesas/' + e.k).remove().then(function () { loadExp(); }).catch(function () { toast('Não foi possível remover.'); }); })); w.appendChild(r); lc.appendChild(w); });
     root.appendChild(lc); }
-  if (pays.length) { var pc = el('div', 'card'); pc.appendChild(el('h3', '', 'Acertos registrados')); pays.forEach(function (p) { var w = el('div', 'day'); w.appendChild(el('p', '', pname(p.de) + ' pagou ' + money(p.v, 'BRL', true) + ' a ' + pname(p.para))); w.appendChild(el('p', 'muted', fdate(p.t) + (p.por ? ' · registrado por ' + p.por : ''))); w.appendChild(btn('Desfazer', 'small danger', function () { if (!sure('Desfazer este acerto? A dívida volta a aparecer.')) return; fbRef.child('acertos/' + p.k).remove().then(function () { loadExp(); }).catch(function () { toast('Não foi possível desfazer.'); }); })); pc.appendChild(w); }); root.appendChild(pc); }
+  if (pays.length) { var pc = el('div', 'card'); pc.appendChild(el('h3', '', 'Pagamentos registrados')); pays.forEach(function (p) { var w = el('div', 'day'); w.appendChild(el('p', '', pname(p.de) + ' pagou ' + money(p.v, 'BRL', true) + ' a ' + pname(p.para) + (p.mo && p.vo ? ' (' + money(p.vo, p.mo) + ')' : ''))); w.appendChild(el('p', 'muted', fdate(p.t) + (p.por ? ' · registrado por ' + p.por : ''))); w.appendChild(btn('Desfazer', 'small danger', function () { if (!sure('Desfazer o pagamento de ' + money(p.v, 'BRL', true) + ' de ' + pname(p.de) + ' a ' + pname(p.para) + '? O valor volta para o que falta pagar.')) return; fbRef.child('acertos/' + p.k).remove().then(function () { loadExp(); }).catch(function () { toast('Não foi possível desfazer.'); }); })); pc.appendChild(w); }); root.appendChild(pc); }
   root.appendChild(btn('Atualizar', 'small', function () { loadExp(); toast('Atualizando…'); }));
 }
 /* Gerenciar a viagem aberta: renomear, sair, mandar para a lixeira. */
