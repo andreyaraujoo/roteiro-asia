@@ -1,6 +1,6 @@
-# Roteiro Tailândia e Vietnã
+# Caderno de Viagens
 
-Site do roteiro de viagem (8 a 23 de fevereiro de 2027), com mapa do OpenStreetMap, busca de lugares, hospedagens e rota do dia.
+Site para planejar viagens em grupo, com mapa do OpenStreetMap, busca de lugares, hospedagens e rota do dia.
 
 - `index.html`: o app inteiro (Leaflet + OpenStreetMap, busca pelo Photon, rotas pelo OSRM).
 - `roteiro-dados.json`: bases, dias, pontos turísticos e rotas de cada dia.
